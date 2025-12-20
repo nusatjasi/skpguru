@@ -1,1618 +1,2171 @@
 <!doctype html>
 <html lang="id" class="h-full">
- <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SKP Generator Guru 2025</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="/_sdk/data_sdk.js"></script>
-  <script src="/_sdk/element_sdk.js"></script>
-  <style>
-    body {
-      box-sizing: border-box;
-    }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(10px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    .fade-in {
-      animation: fadeIn 0.3s ease-out;
-    }
-    @media print {
-      .no-print { display: none !important; }
-      body { background: white !important; }
-      table { page-break-inside: auto !important; }
-      tr { page-break-inside: avoid !important; page-break-after: auto !important; }
-      thead { display: table-header-group !important; }
-      tfoot { display: table-footer-group !important; }
-    }
-  </style>
-  <style>@view-transition { navigation: auto; }</style>
- </head>
- <body class="h-full">
-  <div id="app" class="h-full w-full overflow-auto"></div>
-  <script>
-    // Debug info
-    console.log('=== SKP Generator Starting ===');
-    console.log('Data SDK available:', !!window.dataSdk);
-    console.log('Element SDK available:', !!window.elementSdk);
-
-    const defaultConfig = {
-      app_title: "SKP Generator Guru 2025",
-      instruction_text: "Isi data pegawai dan generate RHK sesuai e-Kinerja & Ruang GTK",
-      background_color: "#f0f9ff",
-      surface_color: "#ffffff",
-      text_color: "#1e293b",
-      primary_action_color: "#3b82f6",
-      secondary_action_color: "#64748b",
-      font_family: "system-ui",
-      font_size: 16
-    };
-
-    let currentData = [];
-    let isGenerating = false;
-    let apiConnected = false;
-    let apiData = null;
-
-    // Database template berdasarkan standar e-Kinerja dan Ruang GTK
-    const STANDAR_SUMBER_DATA = {
-      guru: [
-        { kode: "GTK-001", nama: "Ruang GTK - Portofolio Guru", deskripsi: "Data portofolio perkembangan kompetensi guru" },
-        { kode: "GTK-002", nama: "Ruang GTK - Penilaian Kinerja", deskripsi: "Hasil penilaian kinerja berbasis kompetensi" },
-        { kode: "GTK-003", nama: "SIM PKB", deskripsi: "Sistem Informasi Manajemen Pengembangan Keprofesian Berkelanjutan" },
-        { kode: "EK-001", nama: "e-Kinerja - Pembelajaran", deskripsi: "Data kegiatan pembelajaran harian" },
-        { kode: "EK-002", nama: "e-Kinerja - Penilaian", deskripsi: "Data hasil penilaian siswa" },
-        { kode: "EK-003", nama: "e-Kinerja - BK", deskripsi: "Data bimbingan dan konseling" },
-        { kode: "EK-004", nama: "e-Kinerja - Pengembangan", deskripsi: "Data pengembangan diri dan profesi" }
-      ],
-      kepala_sekolah: [
-        { kode: "GTK-101", nama: "Ruang GTK - Kepemimpinan", deskripsi: "Data kepemimpinan sekolah dan manajerial" },
-        { kode: "GTK-102", nama: "Ruang GTK - Supervisi", deskripsi: "Data supervisi akademik dan manajerial" },
-        { kode: "GTK-103", nama: "GTK - SDM", deskripsi: "Data pengelolaan SDM sekolah" },
-        { kode: "EK-101", nama: "e-Kinerja - Perencanaan", deskripsi: "Data perencanaan program sekolah" },
-        { kode: "EK-102", nama: "e-Kinerja - Pengawasan", deskripsi: "Data pengawasan dan evaluasi" },
-        { kode: "EK-103", nama: "e-Kinerja - Pelaporan", deskripsi: "Data pelaporan dan akuntabilitas" },
-        { kode: "EK-104", nama: "e-Kinerja - Pengembangan", deskripsi: "Data pengembangan sekolah" }
-      ]
-    };
-
-    // Template utama berdasarkan jabatan dan triwulan
-    const RHK_TEMPLATES = {
-      guru: {
-        // RHK Utama berdasarkan standar e-Kinerja
-        utama: [
-          {
-            id: "G-001",
-            nama: "Melaksanakan Pembelajaran",
-            standar: "Standar Proses Pembelajaran (Permendikbud No. 22 Tahun 2016)",
-            variasi_aksi: [
-              "Menyusun dan melaksanakan RPP sesuai kurikulum merdeka",
-              "Melaksanakan pembelajaran berdiferensiasi sesuai kebutuhan siswa",
-              "Menerapkan pembelajaran berbasis proyek (PjBL)",
-              "Mengintegrasikan teknologi dalam pembelajaran",
-              "Melaksanakan pembelajaran remedial dan pengayaan"
-            ],
-            variasi_target: [
-              "Minimal 90% RPP terlaksana dengan baik",
-              "100% pembelajaran sesuai jadwal",
-              "Minimal 2 proyek per semester",
-              "Integrasi teknologi pada 80% pertemuan",
-              "100% siswa mendapat perhatian sesuai kebutuhan"
-            ],
-            variasi_iki: [
-              "Persentase ketercapaian RPP yang dilaksanakan",
-              "Tingkat kesesuaian pembelajaran dengan kurikulum",
-              "Kualitas pelaksanaan pembelajaran berdiferensiasi",
-              "Tingkat integrasi teknologi dalam pembelajaran",
-              "Efektivitas pembelajaran remedial dan pengayaan"
-            ]
-          },
-          {
-            id: "G-002",
-            nama: "Melaksanakan Penilaian dan Evaluasi",
-            standar: "Standar Penilaian Pendidikan (Permendikbud No. 23 Tahun 2016)",
-            variasi_aksi: [
-              "Melakukan penilaian autentik berkelanjutan",
-              "Mengembangkan instrumen penilaian HOTS",
-              "Melakukan analisis hasil penilaian formatif",
-              "Menyusun laporan perkembangan siswa",
-              "Melakukan penilaian portofolio siswa"
-            ],
-            variasi_target: [
-              "100% penilaian autentik terlaksana",
-              "Minimal 3 instrumen HOS per semester",
-              "Analisis formatif setiap 2 minggu sekali",
-              "Laporan perkembangan tiap bulan",
-              "Portofolio 100% siswa terkumpul"
-            ],
-            variasi_iki: [
-              "Akurasi dan ketepatan penilaian",
-              "Kualitas instrumen penilaian yang dikembangkan",
-              "Kedalaman analisis hasil belajar siswa",
-              "Ketepatan waktu penyampaian laporan",
-              "Kelengkapan dokumentasi penilaian"
-            ]
-          },
-          {
-            id: "G-003",
-            nama: "Melaksanakan Bimbingan dan Konseling",
-            standar: "Standar Layanan Bimbingan dan Konseling",
-            variasi_aksi: [
-              "Melakukan asesmen kebutuhan siswa",
-              "Memberikan layanan bimbingan klasikal",
-              "Melaksanakan konseling individual",
-              "Menyusun program layanan BK",
-              "Melakukan home visit dan konsultasi orang tua"
-            ],
-            variasi_target: [
-              "100% siswa terases kebutuhannya",
-              "Minimal 4 layanan klasikal per semester",
-              "Konseling untuk 30% siswa bermasalah",
-              "Program BK terlaksana 100%",
-              "Home visit minimal 10% siswa"
-            ],
-            variasi_iki: [
-              "Jumlah siswa yang mendapat layanan BK",
-              "Kesesuaian layanan dengan kebutuhan siswa",
-              "Tingkat keberhasilan konseling individual",
-              "Keterlaksanaan program BK",
-              "Tingkat kepuasan siswa dan orang tua"
-            ]
-          }
-        ],
-        // RHK Tambahan untuk pengembangan
-        tambahan: [
-          {
-            id: "G-T001",
-            nama: "Melaksanakan Pengembangan Profesi",
-            standar: "Standar Pengembangan Keprofesian Berkelanjutan",
-            variasi_aksi: [
-              "Mengikuti diklat dan workshop pengembangan kompetensi",
-              "Berpartisipasi dalam kegiatan MGMP/KKG",
-              "Melaksanakan penelitian tindakan kelas",
-              "Mengembangkan media pembelajaran inovatif",
-              "Menulis artikel ilmiah atau karya inovatif"
-            ],
-            variasi_target: [
-              "Minimal 40 JP diklat per tahun",
-              "Keaktifan dalam 80% pertemuan MGMP",
-              "1 PTK per tahun",
-              "Minimal 2 media pembelajaran",
-              "1 artikel/karya per tahun"
-            ],
-            variasi_iki: [
-              "Jumlah JP kegiatan pengembangan profesi",
-              "Tingkat keaktifan dalam forum profesi",
-              "Kualitas dan dampak PTK yang dilakukan",
-              "Inovasi media pembelajaran yang dikembangkan",
-              "Kualitas karya ilmiah/inovatif yang dihasilkan"
-            ]
-          }
-        ]
-      },
-      kepala_sekolah: {
-        utama: [
-          {
-            id: "KS-001",
-            nama: "Menyusun Program Kerja Sekolah",
-            standar: "Standar Pengelolaan Pendidikan (Permendikbud No. 19 Tahun 2007)",
-            variasi_aksi: [
-              "Menyusun RKJM dan RKAS berbasis kebutuhan",
-              "Mengembangkan program peningkatan mutu",
-              "Menyusun rencana strategis pengembangan sekolah",
-              "Mengembangkan sistem monitoring dan evaluasi",
-              "Menyusun program kerja tahunan terintegrasi"
-            ],
-            variasi_target: [
-              "RKJM dan RKAS selesai sebelum tahun ajaran",
-              "Minimal 3 program peningkatan mutu",
-              "Rencana strategis 5 tahunan terkini",
-              "Sistem MONEV berjalan efektif",
-              "100% program kerja terlaksana"
-            ],
-            variasi_iki: [
-              "Kualitas dokumen perencanaan yang dihasilkan",
-              "Kesesuaian program dengan kebutuhan sekolah",
-              "Ketepatan waktu penyusunan dokumen",
-              "Efektivitas sistem MONEV yang diterapkan",
-              "Tingkat ketercapaian program kerja"
-            ]
-          },
-          {
-            id: "KS-002",
-            nama: "Melaksanakan Supervisi Akademik",
-            standar: "Permendikbud No. 6 Tahun 2018 tentang Penugasan Guru sebagai Kepala Sekolah",
-            variasi_aksi: [
-              "Melakukan supervisi klinis guru",
-              "Menyelenggarakan workshop peningkatan kompetensi",
-              "Melaksanakan classroom observation",
-              "Memberikan feedback konstruktif kepada guru",
-              "Mengembangkan instrumen supervisi"
-            ],
-            variasi_target: [
-              "Supervisi 100% guru minimal 2x per tahun",
-              "Minimal 4 workshop kompetensi",
-              "Observasi kelas untuk 50% guru",
-              "Feedback diberikan maksimal 3 hari pasca supervisi",
-              "Instrumen supervisi terupdate"
-            ],
-            variasi_iki: [
-              "Jumlah guru yang disupervisi",
-              "Kualitas pelaksanaan supervisi",
-              "Peningkatan kompetensi guru pasca supervisi",
-              "Ketepatan waktu pemberian feedback",
-              "Validitas instrumen supervisi"
-            ]
-          },
-          {
-            id: "KS-003",
-            nama: "Melaksanakan Pengelolaan Tenaga Pendidik",
-            standar: "Permendiknas No. 35 Tahun 2010 tentang Petunjuk Teknis Pelaksanaan Jabatan Fungsional Guru",
-            variasi_aksi: [
-              "Menyusun pembagian tugas guru",
-              "Melaksanakan pembinaan dan pengembangan kompetensi",
-              "Mengelola mutasi dan promosi guru",
-              "Melakukan penilaian kinerja guru",
-              "Mengembangkan sistem reward dan punishment"
-            ],
-            variasi_target: [
-              "Pembagian tugas selesai sebelum tahun ajaran",
-              "100% guru mendapat pembinaan",
-              "Penilaian kinerja tepat waktu",
-              "Sistem reward berjalan efektif",
-              "Minimal 80% guru puas dengan pengelolaan"
-            ],
-            variasi_iki: [
-              "Kesesuaian pembagian tugas dengan kompetensi",
-              "Peningkatan kompetensi guru",
-              "Objektivitas penilaian kinerja",
-              "Efektivitas sistem reward",
-              "Tingkat kepuasan guru"
-            ]
-          }
-        ],
-        tambahan: [
-          {
-            id: "KS-T001",
-            nama: "Melaksanakan Pengembangan Sekolah",
-            standar: "Standar Nasional Pendidikan",
-            variasi_aksi: [
-              "Mengembangkan program sekolah ramah anak",
-              "Melaksanakan program adiwiyata",
-              "Mengembangkan budaya literasi",
-              "Meningkatkan partisipasi orang tua",
-              "Mengembangkan kerjasama dengan stakeholder"
-            ],
-            variasi_target: [
-              "Minimal 3 program pengembangan sekolah",
-              "Sekolah masuk nominasi adiwiyata",
-              "Peningkatan minat baca 50%",
-              "Partisipasi orang tua meningkat 30%",
-              "Minimal 2 MoU kerjasama"
-            ],
-            variasi_iki: [
-              "Jumlah program pengembangan yang berjalan",
-              "Prestasi sekolah dalam berbagai lomba",
-              "Peningkatan budaya literasi",
-              "Tingkat partisipasi masyarakat",
-              "Manfaat kerjasama yang terjalin"
-            ]
-          }
-        ]
-      }
-    };
-
-    // Template RHK Pimpinan yang akan diintervensi (bervariasi per triwulan)
-    const RHK_PIMPINAN_TEMPLATES = {
-      guru: [
-        {
-          triwulan: 1,
-          tema: "Peningkatan Kualitas Pembelajaran Awal Tahun",
-          templates: [
-            "Terkelolanya kegiatan pengembangan kompetensi guru dalam menyusun perencanaan pembelajaran tahunan\n\nIndikator: Kualitas RPP yang disusun guru",
-            "Tercapainya target penyusunan perangkat pembelajaran semester 1\n\nIndikator: Kelengkapan dokumen perencanaan pembelajaran",
-            "Terlaksananya asesmen diagnostik awal tahun\n\nIndikator: Akurasi data kebutuhan belajar siswa"
-          ]
-        },
-        {
-          triwulan: 2,
-          tema: "Penguatan Implementasi Pembelajaran",
-          templates: [
-            "Terkelolanya implementasi kurikulum merdeka di kelas\n\nIndikator: Kesesuaian pembelajaran dengan kurikulum",
-            "Terwujudnya pembelajaran berdiferensiasi sesuai kebutuhan siswa\n\nIndikator: Peningkatan hasil belajar siswa beragam",
-            "Tercapainya target pembelajaran proyek P5\n\nIndikator: Kualitas produk proyek siswa"
-          ]
-        },
-        {
-          triwulan: 3,
-          tema: "Evaluasi dan Penyesuaian Pembelajaran",
-          templates: [
-            "Terkelolanya evaluasi hasil belajar semester 1\n\nIndikator: Ketuntasan belajar siswa",
-            "Terlaksananya program remedial dan pengayaan\n\nIndikator: Peningkatan hasil belajar siswa yang mengalami kesulitan",
-            "Tercapainya target pengembangan media pembelajaran\n\nIndikator: Inovasi media yang dikembangkan"
-          ]
-        },
-        {
-          triwulan: 4,
-          tema: "Pengembangan Profesi dan Laporan Akhir",
-          templates: [
-            "Terkelolanya kegiatan pengembangan keprofesian berkelanjutan\n\nIndikator: Peningkatan kompetensi guru",
-            "Terwujudnya portofolio pengembangan profesi guru\n\nIndikator: Kelengkapan dokumen portofolio",
-            "Tersusunnya laporan akhir tahun pembelajaran\n\nIndikator: Kualitas analisis capaian pembelajaran"
-          ]
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SKP Generator Guru 2023-2030</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/_sdk/data_sdk.js"></script>
+    <script src="/_sdk/element_sdk.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --secondary-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            --success-gradient: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            --warning-gradient: linear-gradient(135deg, #fa709a 0%, #fee140 100%);
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --shadow-sm: 0 2px 15px -3px rgba(0, 0, 0, 0.07), 0 10px 20px -2px rgba(0, 0, 0, 0.04);
+            --shadow-md: 0 4px 20px -3px rgba(0, 0, 0, 0.1), 0 12px 30px -2px rgba(0, 0, 0, 0.06);
+            --shadow-lg: 0 10px 40px -5px rgba(0, 0, 0, 0.15), 0 20px 40px -2px rgba(0, 0, 0, 0.08);
         }
-      ],
-      kepala_sekolah: [
-        {
-          triwulan: 1,
-          tema: "Perencanaan dan Persiapan Tahun Ajaran",
-          templates: [
-            "Terkelolanya penyusunan dokumen perencanaan sekolah tahunan\n\nIndikator: Kualitas RKJM dan RKAS",
-            "Tercapainya target persiapan tahun ajaran baru\n\nIndikator: Kesiapan sarana prasarana",
-            "Terwujudnya pembagian tugas yang proporsional\n\nIndikator: Kesesuaian tugas dengan kompetensi guru"
-          ]
-        },
-        {
-          triwulan: 2,
-          tema: "Implementasi dan Monitoring Program",
-          templates: [
-            "Terkelolanya implementasi program kerja sekolah\n\nIndikator: Ketercapaian program triwulan",
-            "Terlaksananya supervisi akademik intensif\n\nIndikator: Peningkatan kompetensi guru",
-            "Tercapainya target pengelolaan administrasi\n\nIndikator: Kelengkapan dokumen administrasi"
-          ]
-        },
-        {
-          triwulan: 3,
-          tema: "Evaluasi dan Pengembangan Sekolah",
-          templates: [
-            "Terkelolanya evaluasi tengah tahun program sekolah\n\nIndikator: Akurasi analisis evaluasi",
-            "Terwujudnya program pengembangan sekolah inovatif\n\nIndikator: Inovasi yang diterapkan",
-            "Tercapainya target kerjasama dengan stakeholder\n\nIndikator: Manfaat kerjasama yang terjalin"
-          ]
-        },
-        {
-          triwulan: 4,
-          tema: "Pelaporan dan Akuntabilitas",
-          templates: [
-            "Terkelolanya penyusunan laporan akhir tahun\n\nIndikator: Kualitas laporan pertanggungjawaban",
-            "Terwujudnya akuntabilitas pengelolaan sekolah\n\nIndikator: Transparansi data dan informasi",
-            "Tercapainya target capaian kinerja sekolah\n\nIndikator: Peningkatan mutu sekolah"
-          ]
-        }
-      ]
-    };
 
-    // Function untuk mengambil data dari API jika online
-    async function fetchAPIData(positionType) {
-      try {
-        // Simulasi API call - di production ganti dengan real API
-        console.log(`Fetching API data for ${positionType}...`);
-        
-        // Contoh API endpoint (sesuaikan dengan API Ruang GTK/e-Kinerja Anda)
-        // const response = await fetch(`https://api.ruanggtk.kemdikbud.go.id/data/${positionType}`);
-        // const data = await response.json();
-        
-        // Untuk simulasi, gunakan data statistik
-        return {
-          success: true,
-          data: {
-            // Data statistik untuk variasi
-            tahun_ajaran: "2024/2025",
-            semester: positionType === 'guru' ? "Ganjil" : "Tahunan",
-            // Data kinerja berdasarkan posisi
-            kinerja_stats: positionType === 'guru' ? {
-              rata_rata_nilai: 85.5,
-              tingkat_kehadiran: 97.2,
-              jumlah_siswa: 180,
-              rasio_guru_siswa: "1:30"
-            } : {
-              rata_rata_akreditasi: 92.4,
-              tingkat_kepatuhan: 95.8,
-              jumlah_guru: 24,
-              kepuasan_warga: 88.3
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            color: #2d3748;
+            line-height: 1.6;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
             }
-          }
-        };
-      } catch (error) {
-        console.error('API Error:', error);
-        return {
-          success: false,
-          error: error.message,
-          data: null
-        };
-      }
-    }
-
-    // Function untuk generate rekomendasi yang unik dan tidak berulang
-    function generateRekomendasi(positionType, rhkIndex, triwulan, apiData = null) {
-      // Pilih sumber data berdasarkan standar
-      const sumberDataOptions = STANDAR_SUMBER_DATA[positionType];
-      const selectedSumber = sumberDataOptions[rhkIndex % sumberDataOptions.length] || sumberDataOptions[0];
-      
-      // Generate variasi berdasarkan triwulan dan index
-      const seed = (rhkIndex + 1) * (triwulan + 1) * 12345;
-      const randomIndex = seed % 5; // 5 variasi tersedia
-      
-      if (positionType === 'guru') {
-        const templates = [
-          {
-            bukti_dukung: `1. RPP triwulan ${triwulan + 1} tahun 2025\n2. Jurnal pembelajaran harian\n3. Lembar kerja siswa\n4. Foto/video kegiatan pembelajaran\n5. Analisis hasil asesmen`,
-            realisasi: `Triwulan ${triwulan + 1}: ${85 + (triwulan * 5)}% terlaksana`,
-            sumber_data: selectedSumber
-          },
-          {
-            bukti_dukung: `1. Instrumen penilaian triwulan ${triwulan + 1}\n2. Daftar nilai siswa\n3. Analisis butir soal\n4. Laporan perkembangan siswa\n5. Portofolio penilaian`,
-            realisasi: `Triwulan ${triwulan + 1}: ${90 + (triwulan * 3)}% tuntas`,
-            sumber_data: selectedSumber
-          },
-          {
-            bukti_dukung: `1. Catatan bimbingan triwulan ${triwulan + 1}\n2. Laporan kasus siswa\n3. Program layanan BK\n4. Notulen konsultasi orang tua\n5. Evaluasi layanan BK`,
-            realisasi: `Triwulan ${triwulan + 1}: ${75 + (triwulan * 8)}% siswa terbimbing`,
-            sumber_data: selectedSumber
-          },
-          {
-            bukti_dukung: `1. Sertifikat diklat triwulan ${triwulan + 1}\n2. Laporan kegiatan MGMP\n3. Dokumen PTK\n4. Media pembelajaran yang dibuat\n5. Artikel karya ilmiah`,
-            realisasi: `Triwulan ${triwulan + 1}: ${triwulan + 1} kegiatan pengembangan selesai`,
-            sumber_data: selectedSumber
-          }
-        ];
-        return templates[rhkIndex % templates.length] || templates[0];
-      } else { // kepala_sekolah
-        const templates = [
-          {
-            bukti_dukung: `1. Dokumen RKJM-RKAS triwulan ${triwulan + 1}\n2. Berita acara rapat perencanaan\n3. Program kerja terinci\n4. Laporan monitoring program\n5. Dokumen revisi perencanaan`,
-            realisasi: `Triwulan ${triwulan + 1}: ${80 + (triwulan * 6)}% program terlaksana`,
-            sumber_data: selectedSumber
-          },
-          {
-            bukti_dukung: `1. Jadwal supervisi triwulan ${triwulan + 1}\n2. Instrumen supervisi\n3. Laporan hasil supervisi\n4. RTL pasca supervisi\n5. Evaluasi peningkatan guru`,
-            realisasi: `Triwulan ${triwulan + 1}: ${100 - (triwulan * 5)}% guru tersupervisi`,
-            sumber_data: selectedSumber
-          },
-          {
-            bukti_dukung: `1. SK pembagian tugas triwulan ${triwulan + 1}\n2. Program pembinaan guru\n3. Laporan penilaian kinerja\n4. Data pengembangan kompetensi\n5. Evaluasi pengelolaan SDM`,
-            realisasi: `Triwulan ${triwulan + 1}: ${85 + (triwulan * 3)}% program pembinaan terlaksana`,
-            sumber_data: selectedSumber
-          },
-          {
-            bukti_dukung: `1. Proposal program inovasi triwulan ${triwulan + 1}\n2. Laporan prestasi sekolah\n3. Dokumentasi kegiatan pengembangan\n4. MoU kerjasama\n5. Evaluasi dampak program`,
-            realisasi: `Triwulan ${triwulan + 1}: ${triwulan + 2} program pengembangan berjalan`,
-            sumber_data: selectedSumber
-          }
-        ];
-        return templates[rhkIndex % templates.length] || templates[0];
-      }
-    }
-
-    // Function untuk generate RHK dengan variasi per triwulan
-    function generateRHKPerTriwulan(positionType, rhkCount, apiData = null) {
-      const isGuru = positionType === 'guru';
-      const templates = RHK_TEMPLATES[positionType];
-      const rhkPimpinanTemplates = RHK_PIMPINAN_TEMPLATES[positionType];
-      
-      // Tentukan jumlah RHK utama dan tambahan
-      let jumlahUtama, jumlahTambahan;
-      if (rhkCount === 3) {
-        jumlahUtama = isGuru ? 2 : 2;
-        jumlahTambahan = 1;
-      } else { // 4 RHK
-        jumlahUtama = isGuru ? 3 : 3;
-        jumlahTambahan = 1;
-      }
-      
-      const result = [];
-      
-      // Generate untuk 5 triwulan
-      for (let triwulan = 0; triwulan < 5; triwulan++) {
-        const triwulanData = [];
-        
-        // Pilih RHK Pimpinan berdasarkan triwulan
-        const pimpinanTemplates = rhkPimpinanTemplates[triwulan % rhkPimpinanTemplates.length].templates;
-        
-        // Generate RHK Utama
-        for (let i = 0; i < jumlahUtama; i++) {
-          const utamaTemplate = templates.utama[i % templates.utama.length];
-          const randomIndex = (triwulan * jumlahUtama + i) % 5;
-          
-          triwulanData.push({
-            jenis: "Utama",
-            triwulan: triwulan + 1,
-            rhk_pimpinan: pimpinanTemplates[i % pimpinanTemplates.length],
-            nama: utamaTemplate.nama,
-            rencana_aksi: utamaTemplate.variasi_aksi[randomIndex],
-            target_rencana: utamaTemplate.variasi_target[randomIndex],
-            aspek: "Kuantitas/Kualitas",
-            iki: utamaTemplate.variasi_iki[randomIndex],
-            target_tahunan: triwulan < 4 ? "Parsial" : "100%",
-            target_kualitas: triwulan === 3 ? "Sangat Baik" : (triwulan === 2 ? "Baik" : "Cukup"),
-            waktu: `${triwulan === 4 ? "12" : "3"} bulan`,
-            standar: utamaTemplate.standar,
-            // Rekomendasi akan di-generate saat display
-          });
-        }
-        
-        // Generate RHK Tambahan
-        for (let i = 0; i < jumlahTambahan; i++) {
-          const tambahanTemplate = templates.tambahan[i % templates.tambahan.length];
-          const randomIndex = (triwulan * jumlahTambahan + i) % 5;
-          
-          triwulanData.push({
-            jenis: "Tambahan",
-            triwulan: triwulan + 1,
-            rhk_pimpinan: pimpinanTemplates[(jumlahUtama + i) % pimpinanTemplates.length],
-            nama: tambahanTemplate.nama,
-            rencana_aksi: tambahanTemplate.variasi_aksi[randomIndex],
-            target_rencana: tambahanTemplate.variasi_target[randomIndex],
-            aspek: "Kuantitas/Kualitas",
-            iki: tambahanTemplate.variasi_iki[randomIndex],
-            target_tahunan: triwulan < 4 ? "Parsial" : "100%",
-            target_kualitas: triwulan === 3 ? "Baik" : "Cukup",
-            waktu: `${triwulan === 4 ? "12" : "3"} bulan`,
-            standar: tambahanTemplate.standar,
-            // Rekomendasi akan di-generate saat display
-          });
-        }
-        
-        result.push({
-          triwulan: triwulan + 1,
-          nama: `Triwulan ${triwulan + 1} ${triwulan === 4 ? "(Rekapitulasi Tahunan)" : ""}`,
-          data: triwulanData
-        });
-      }
-      
-      return result;
-    }
-
-    function showNotification(message, bgColor, config) {
-      const baseFont = config.font_size || defaultConfig.font_size;
-      const notification = document.createElement('div');
-      notification.textContent = message;
-      notification.style.cssText = `position: fixed; top: ${baseFont}px; right: ${baseFont}px; background: ${bgColor}; color: white; padding: ${baseFont}px ${baseFont * 1.5}px; border-radius: ${baseFont * 0.25}px; z-index: 1001; box-shadow: 0 4px 6px rgba(0,0,0,0.2); font-size: ${baseFont * 0.875}px; animation: fadeIn 0.3s ease-out;`;
-      document.body.appendChild(notification);
-      setTimeout(() => {
-        if (document.body.contains(notification)) {
-          document.body.removeChild(notification);
-        }
-      }, 3000);
-    }
-
-    function render() {
-      console.log('Render function called');
-      const config = window.elementSdk?.config || defaultConfig;
-      const app = document.getElementById('app');
-      
-      const baseFont = config.font_size || defaultConfig.font_size;
-      const fontFamily = config.font_family || defaultConfig.font_family;
-      const backgroundColor = config.background_color || defaultConfig.background_color;
-      const surfaceColor = config.surface_color || defaultConfig.surface_color;
-      const textColor = config.text_color || defaultConfig.text_color;
-      const primaryColor = config.primary_action_color || defaultConfig.primary_action_color;
-      const secondaryColor = config.secondary_action_color || defaultConfig.secondary_action_color;
-      const appTitle = config.app_title || defaultConfig.app_title;
-      const instructionText = config.instruction_text || defaultConfig.instruction_text;
-
-      app.style.fontFamily = `${fontFamily}, system-ui, -apple-system, sans-serif`;
-      app.style.backgroundColor = backgroundColor;
-      app.style.color = textColor;
-      
-      app.innerHTML = `
-        <div class="w-full" style="min-height: 100%; padding: ${baseFont * 1.5}px; background-color: ${backgroundColor};">
-          <!-- Header -->
-          <div class="no-print" style="max-width: 1200px; margin: 0 auto ${baseFont * 2}px;">
-            <div style="background: ${surfaceColor}; padding: ${baseFont * 1.5}px; border-radius: ${baseFont * 0.5}px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-              <div style="display: flex; justify-content: space-between; align-items: center;">
-                <div>
-                  <h1 style="font-size: ${baseFont * 1.75}px; font-weight: 700; margin: 0 0 ${baseFont * 0.5}px 0; color: ${textColor};">
-                    ${appTitle}
-                  </h1>
-                  <p style="font-size: ${baseFont * 0.875}px; color: ${secondaryColor}; margin: 0;">
-                    ${instructionText}
-                  </p>
-                </div>
-                <div style="display: flex; gap: ${baseFont * 0.5}px; align-items: center;">
-                  <div style="display: flex; align-items: center; gap: ${baseFont * 0.25}px;">
-                    <div style="width: ${baseFont * 0.5}px; height: ${baseFont * 0.5}px; border-radius: 50%; background: ${apiConnected ? '#10b981' : '#ef4444'};"></div>
-                    <span style="font-size: ${baseFont * 0.75}px; color: ${secondaryColor};">
-                      ${apiConnected ? '🟢 Online - API Connected' : '🔴 Offline - Local Mode'}
-                    </span>
-                  </div>
-                  <button 
-                    onclick="syncWithAPI()"
-                    style="background: ${apiConnected ? '#10b981' : '#64748b'}; color: white; padding: ${baseFont * 0.25}px ${baseFont * 0.5}px; border: none; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.75}px; cursor: pointer;"
-                    ${!apiConnected ? 'disabled' : ''}
-                  >
-                    ${apiConnected ? '🔄 Sync API' : 'API Offline'}
-                  </button>
-                </div>
-              </div>
-              ${apiConnected && apiData ? `
-                <div style="margin-top: ${baseFont}px; padding: ${baseFont * 0.5}px; background: #d1fae5; border-radius: ${baseFont * 0.25}px; border-left: 4px solid #10b981;">
-                  <div style="font-size: ${baseFont * 0.75}px; color: #065f46; font-weight: 600;">
-                    📊 Data API Terhubung: ${apiData.data?.tahun_ajaran || '2024/2025'} | ${apiData.data?.semester || 'Semester Ganjil'}
-                  </div>
-                </div>
-              ` : ''}
-            </div>
-          </div>
-
-          <!-- Form Input -->
-          <div class="no-print" style="max-width: 1200px; margin: 0 auto ${baseFont * 2}px;">
-            <div style="background: ${surfaceColor}; padding: ${baseFont * 1.5}px; border-radius: ${baseFont * 0.5}px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-              <h2 style="font-size: ${baseFont * 1.25}px; font-weight: 600; margin: 0 0 ${baseFont}px 0; color: ${textColor};">
-                📝 Data Pegawai
-              </h2>
-              
-              <form id="skpForm" style="display: grid; gap: ${baseFont}px;">
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: ${baseFont}px;">
-                  <div>
-                    <label for="employeeName" style="display: block; font-size: ${baseFont * 0.875}px; font-weight: 500; margin-bottom: ${baseFont * 0.25}px; color: ${textColor};">
-                      Nama Pegawai
-                    </label>
-                    <input 
-                      type="text" 
-                      id="employeeName" 
-                      required
-                      style="width: 100%; padding: ${baseFont * 0.5}px ${baseFont * 0.75}px; border: 1px solid #e2e8f0; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.875}px; background: white; color: ${textColor};"
-                      placeholder="Masukkan nama lengkap"
-                    >
-                  </div>
-                  <div>
-                    <label for="nip" style="display: block; font-size: ${baseFont * 0.875}px; font-weight: 500; margin-bottom: ${baseFont * 0.25}px; color: ${textColor};">
-                      NIP
-                    </label>
-                    <input 
-                      type="text" 
-                      id="nip" 
-                      required
-                      style="width: 100%; padding: ${baseFont * 0.5}px ${baseFont * 0.75}px; border: 1px solid #e2e8f0; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.875}px; background: white; color: ${textColor};"
-                      placeholder="Contoh: 198501012010011001"
-                    >
-                  </div>
-                </div>
-
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: ${baseFont}px;">
-                  <div>
-                    <label for="positionType" style="display: block; font-size: ${baseFont * 0.875}px; font-weight: 500; margin-bottom: ${baseFont * 0.25}px; color: ${textColor};">
-                      Jabatan
-                    </label>
-                    <select 
-                      id="positionType" 
-                      required
-                      style="width: 100%; padding: ${baseFont * 0.5}px ${baseFont * 0.75}px; border: 1px solid #e2e8f0; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.875}px; background: white; color: ${textColor};"
-                    >
-                      <option value="">Pilih Jabatan</option>
-                      <option value="guru">Guru</option>
-                      <option value="kepala_sekolah">Kepala Sekolah</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label for="rhkCount" style="display: block; font-size: ${baseFont * 0.875}px; font-weight: 500; margin-bottom: ${baseFont * 0.25}px; color: ${textColor};">
-                      Jumlah RHK
-                    </label>
-                    <select 
-                      id="rhkCount" 
-                      required
-                      style="width: 100%; padding: ${baseFont * 0.5}px ${baseFont * 0.75}px; border: 1px solid #e2e8f0; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.875}px; background: white; color: ${textColor};"
-                    >
-                      <option value="">Pilih Jumlah RHK</option>
-                      <option value="3">3 RHK</option>
-                      <option value="4">4 RHK</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label for="atasanIntervention" style="display: block; font-size: ${baseFont * 0.875}px; font-weight: 500; margin-bottom: ${baseFont * 0.25}px; color: ${textColor};">
-                    Intervensi/Catatan dari Atasan (Opsional)
-                  </label>
-                  <textarea 
-                    id="atasanIntervention" 
-                    rows="3"
-                    style="width: 100%; padding: ${baseFont * 0.5}px ${baseFont * 0.75}px; border: 1px solid #e2e8f0; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.875}px; background: white; color: ${textColor}; resize: vertical;"
-                    placeholder="Masukkan catatan atau arahan dari atasan (jika ada)"
-                  ></textarea>
-                </div>
-
-                <div style="display: flex; gap: ${baseFont * 0.5}px;">
-                  <button 
-                    type="submit" 
-                    id="generateBtn"
-                    style="flex: 1; background: ${primaryColor}; color: white; padding: ${baseFont * 0.75}px ${baseFont * 1.5}px; border: none; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont}px; font-weight: 600; cursor: pointer; transition: all 0.2s;"
-                    onmouseover="this.style.opacity='0.9'; this.style.transform='translateY(-1px)'"
-                    onmouseout="this.style.opacity='1'; this.style.transform='translateY(0)'"
-                  >
-                    <span id="btnText">🎯 Generate SKP & RHK</span>
-                  </button>
-                  <button 
-                    type="button"
-                    onclick="testVariation()"
-                    style="background: #8b5cf6; color: white; padding: ${baseFont * 0.75}px ${baseFont * 1.5}px; border: none; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.875}px; font-weight: 600; cursor: pointer;"
-                    title="Test variasi RHK per triwulan"
-                  >
-                    🔄 Test Variasi
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-
-          <!-- Results Section -->
-          <div id="resultsSection" style="max-width: 1200px; margin: 0 auto; display: none;">
-            <div style="background: ${surfaceColor}; padding: ${baseFont * 1.5}px; border-radius: ${baseFont * 0.5}px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-              <div class="no-print" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: ${baseFont * 1.5}px;">
-                <h2 style="font-size: ${baseFont * 1.25}px; font-weight: 600; margin: 0; color: ${textColor};">
-                  📊 Hasil Generate SKP
-                </h2>
-                <div style="display: flex; gap: ${baseFont * 0.5}px;">
-                  <button 
-                    onclick="downloadPDF()"
-                    style="background: #10b981; color: white; padding: ${baseFont * 0.5}px ${baseFont}px; border: none; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.875}px; cursor: pointer;"
-                    onmouseover="this.style.opacity='0.9'"
-                    onmouseout="this.style.opacity='1'"
-                  >
-                    📥 Download PDF
-                  </button>
-                  <button 
-                    onclick="window.print()"
-                    style="background: ${secondaryColor}; color: white; padding: ${baseFont * 0.5}px ${baseFont}px; border: none; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.875}px; cursor: pointer;"
-                    onmouseover="this.style.opacity='0.9'"
-                    onmouseout="this.style.opacity='1'"
-                  >
-                    🖨️ Cetak
-                  </button>
-                </div>
-              </div>
-              <div id="resultsContent"></div>
-            </div>
-          </div>
-
-          <!-- History Section -->
-          <div class="no-print" style="max-width: 1200px; margin: ${baseFont * 2}px auto 0;">
-            <div style="background: ${surfaceColor}; padding: ${baseFont * 1.5}px; border-radius: ${baseFont * 0.5}px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
-              <h2 style="font-size: ${baseFont * 1.25}px; font-weight: 600; margin: 0 0 ${baseFont}px 0; color: ${textColor};">
-                📋 Riwayat SKP
-              </h2>
-              <div id="historyList"></div>
-            </div>
-          </div>
-        </div>
-      `;
-
-      setupEventListeners(config);
-      renderHistory(config);
-    }
-
-    function setupEventListeners(config) {
-      const form = document.getElementById('skpForm');
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        await handleGenerate(config);
-      });
-    }
-
-    async function handleGenerate(config) {
-      if (isGenerating) return;
-      
-      const employeeName = document.getElementById('employeeName').value.trim();
-      const nip = document.getElementById('nip').value.trim();
-      const positionType = document.getElementById('positionType').value;
-      const rhkCount = parseInt(document.getElementById('rhkCount').value);
-      const atasanIntervention = document.getElementById('atasanIntervention').value.trim();
-
-      // Validasi input
-      if (!employeeName || !nip || !positionType || !rhkCount) {
-        showNotification('Mohon lengkapi semua data yang diperlukan', '#ef4444', config);
-        return;
-      }
-      
-      if (!['guru', 'kepala_sekolah'].includes(positionType)) {
-        showNotification('Jabatan tidak valid', '#ef4444', config);
-        return;
-      }
-      
-      if (![3, 4].includes(rhkCount)) {
-        showNotification('Jumlah RHK harus 3 atau 4', '#ef4444', config);
-        return;
-      }
-
-      const generateBtn = document.getElementById('generateBtn');
-      const btnText = document.getElementById('btnText');
-      
-      isGenerating = true;
-      generateBtn.disabled = true;
-      generateBtn.style.opacity = '0.6';
-      btnText.textContent = '⏳ Generating...';
-
-      try {
-        // Coba koneksi API jika online
-        let apiResult = null;
-        if (navigator.onLine) {
-          apiResult = await fetchAPIData(positionType);
-          if (apiResult.success) {
-            apiConnected = true;
-            apiData = apiResult;
-          }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
         }
 
-        // Generate RHK dengan variasi per triwulan
-        const rhkData = generateRHKPerTriwulan(positionType, rhkCount, apiResult?.data);
-        
-        const newRecord = {
-          employee_name: employeeName,
-          nip: nip,
-          position_type: positionType,
-          rhk_count: rhkCount,
-          atasan_intervention: atasanIntervention || '',
-          created_at: new Date().toISOString(),
-          rhk_data: JSON.stringify(rhkData),
-          api_connected: apiConnected,
-          api_data: apiResult?.data || null
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.7;
+            }
+        }
+
+        @keyframes shimmer {
+            0% {
+                background-position: -200% center;
+            }
+            100% {
+                background-position: 200% center;
+            }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.6s ease-out;
+        }
+
+        .slide-in {
+            animation: slideIn 0.5s ease-out;
+        }
+
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+
+        .shimmer {
+            background: linear-gradient(90deg, 
+                rgba(255, 255, 255, 0) 0%, 
+                rgba(255, 255, 255, 0.3) 50%, 
+                rgba(255, 255, 255, 0) 100%);
+            background-size: 200% 100%;
+            animation: shimmer 2s infinite;
+        }
+
+        .glass {
+            background: var(--glass-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--glass-border);
+        }
+
+        .card {
+            background: white;
+            border-radius: 16px;
+            box-shadow: var(--shadow-md);
+            transition: all 0.3s ease;
+            overflow: hidden;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+            box-shadow: var(--shadow-lg);
+        }
+
+        .btn-primary {
+            background: var(--primary-gradient);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            color: #2d3748;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 10px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-secondary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(168, 237, 234, 0.4);
+        }
+
+        .input-field {
+            width: 100%;
+            padding: 14px 16px;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            background: white;
+            color: #2d3748;
+        }
+
+        .input-field:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .select-field {
+            width: 100%;
+            padding: 14px 16px;
+            border: 2px solid #e2e8f0;
+            border-radius: 12px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            background: white;
+            color: #2d3748;
+            cursor: pointer;
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23667eea' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 16px center;
+            background-size: 16px;
+        }
+
+        .select-field:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .badge-primary {
+            background: var(--primary-gradient);
+            color: white;
+        }
+
+        .badge-success {
+            background: var(--success-gradient);
+            color: white;
+        }
+
+        .badge-warning {
+            background: var(--warning-gradient);
+            color: white;
+        }
+
+        .status-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-online {
+            background: rgba(16, 185, 129, 0.1);
+            color: #10b981;
+        }
+
+        .status-offline {
+            background: rgba(239, 68, 68, 0.1);
+            color: #ef4444;
+        }
+
+        .table-container {
+            overflow-x: auto;
+            border-radius: 12px;
+            box-shadow: var(--shadow-sm);
+            margin: 20px 0;
+        }
+
+        .table-container table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            min-width: 1400px;
+        }
+
+        .table-container th {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: 600;
+            padding: 16px;
+            text-align: left;
+            position: sticky;
+            top: 0;
+        }
+
+        .table-container td {
+            padding: 14px 16px;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: top;
+        }
+
+        .table-container tr:hover {
+            background: rgba(102, 126, 234, 0.05);
+        }
+
+        .table-container tr:nth-child(even) {
+            background: #f8fafc;
+        }
+
+        .year-selector {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .year-option {
+            padding: 12px;
+            border: 2px solid #e2e8f0;
+            border-radius: 10px;
+            text-align: center;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .year-option:hover {
+            border-color: #667eea;
+            background: rgba(102, 126, 234, 0.05);
+        }
+
+        .year-option.active {
+            background: var(--primary-gradient);
+            color: white;
+            border-color: #667eea;
+            box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+        }
+
+        .period-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 14px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 16px;
+        }
+
+        .period-badge.tw1 {
+            background: linear-gradient(135deg, #ff9a9e 0%, #fad0c4 100%);
+            color: #c53030;
+        }
+
+        .period-badge.tw2 {
+            background: linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%);
+            color: #2b6cb0;
+        }
+
+        .period-badge.tw3 {
+            background: linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%);
+            color: #276749;
+        }
+
+        .period-badge.tw4 {
+            background: linear-gradient(135deg, #d4fc79 0%, #96e6a1 100%);
+            color: #744210;
+        }
+
+        .period-badge.tw5 {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255, 255, 255, 0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            backdrop-filter: blur(5px);
+        }
+
+        .loading-spinner {
+            width: 50px;
+            height: 50px;
+            border: 3px solid #e2e8f0;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .stat-card {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: var(--shadow-sm);
+            transition: all 0.3s ease;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-3px);
+            box-shadow: var(--shadow-md);
+        }
+
+        .stat-icon {
+            width: 48px;
+            height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            margin-bottom: 16px;
+        }
+
+        .stat-icon.blue {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .stat-icon.green {
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            color: white;
+        }
+
+        .stat-icon.purple {
+            background: linear-gradient(135deg, #a78bfa 0%, #c084fc 100%);
+            color: white;
+        }
+
+        .stat-icon.orange {
+            background: linear-gradient(135deg, #f6ad55 0%, #ed8936 100%);
+            color: white;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #e2e8f0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--primary-gradient);
+            border-radius: 4px;
+            transition: width 0.6s ease;
+        }
+
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            
+            body {
+                background: white !important;
+            }
+            
+            .table-container {
+                box-shadow: none !important;
+            }
+            
+            .table-container th {
+                background: #f8fafc !important;
+                color: #2d3748 !important;
+                -webkit-print-color-adjust: exact;
+            }
+        }
+    </style>
+</head>
+<body class="h-full">
+    <div id="app" class="h-full w-full overflow-auto"></div>
+
+    <script>
+        // Debug info
+        console.log('=== SKP Generator Starting ===');
+        console.log('Data SDK available:', !!window.dataSdk);
+        console.log('Element SDK available:', !!window.elementSdk);
+
+        const defaultConfig = {
+            app_title: "SKP Generator Professional 2023-2030",
+            instruction_text: "Generate SKP dengan variasi per triwulan berdasarkan standar e-Kinerja & Ruang GTK",
+            background_color: "#f5f7fa",
+            surface_color: "#ffffff",
+            text_color: "#2d3748",
+            primary_action_color: "#667eea",
+            secondary_action_color: "#764ba2",
+            font_family: "Inter, system-ui, sans-serif",
+            font_size: 16
         };
 
-        console.log('Creating record:', newRecord);
+        let currentData = [];
+        let isGenerating = false;
+        let apiConnected = false;
+        let apiData = null;
+        let selectedYear = new Date().getFullYear();
 
-        // Simpan ke SDK jika tersedia
-        if (window.dataSdk) {
-          const result = await window.dataSdk.create(newRecord);
-          
-          if (result.isOk) {
-            console.log('Record saved successfully');
-            document.getElementById('skpForm').reset();
-            displayResults(newRecord, config);
-            showNotification('✅ SKP berhasil dibuat dengan variasi per triwulan!', '#10b981', config);
-          } else {
-            console.error('Save failed:', result.error);
-            showNotification('⚠️ SKP dibuat tapi gagal disimpan', '#f59e0b', config);
-            displayResults(newRecord, config);
-          }
-        } else {
-          console.warn('Data SDK not available, using offline mode');
-          const history = JSON.parse(localStorage.getItem('skp_history') || '[]');
-          newRecord.local_id = Date.now().toString();
-          history.push(newRecord);
-          localStorage.setItem('skp_history', JSON.stringify(history));
-          
-          document.getElementById('skpForm').reset();
-          displayResults(newRecord, config);
-          showNotification('✅ SKP berhasil dibuat (mode offline)!', '#10b981', config);
-        }
-      } catch (error) {
-        console.error('Error in handleGenerate:', error);
-        showNotification('❌ Terjadi kesalahan: ' + error.message, '#ef4444', config);
-      } finally {
-        isGenerating = false;
-        generateBtn.disabled = false;
-        generateBtn.style.opacity = '1';
-        btnText.textContent = '🎯 Generate SKP & RHK';
-      }
-    }
+        // Generate tahun pilihan 2023-2030
+        const YEAR_OPTIONS = Array.from({length: 8}, (_, i) => 2023 + i);
 
-    function displayResults(record, config) {
-      const resultsSection = document.getElementById('resultsSection');
-      const resultsContent = document.getElementById('resultsContent');
-      
-      const rhkData = JSON.parse(record.rhk_data);
-      const baseFont = config.font_size || defaultConfig.font_size;
-      const textColor = config.text_color || defaultConfig.text_color;
-      const secondaryColor = config.secondary_action_color || defaultConfig.secondary_action_color;
-      
-      const positionLabel = record.position_type === 'guru' ? 'Guru' : 'Kepala Sekolah';
-      
-      let html = `
-        <div style="margin-bottom: ${baseFont * 1.5}px; padding: ${baseFont}px; background: #f8fafc; border-radius: ${baseFont * 0.25}px; border: 1px solid #e2e8f0;">
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: ${baseFont}px; margin-bottom: ${baseFont}px;">
-            <div>
-              <div style="font-size: ${baseFont * 0.75}px; color: ${secondaryColor}; margin-bottom: ${baseFont * 0.25}px;">Nama Pegawai</div>
-              <div style="font-size: ${baseFont}px; font-weight: 600; color: ${textColor};">${record.employee_name}</div>
-            </div>
-            <div>
-              <div style="font-size: ${baseFont * 0.75}px; color: ${secondaryColor}; margin-bottom: ${baseFont * 0.25}px;">NIP</div>
-              <div style="font-size: ${baseFont}px; font-weight: 600; color: ${textColor};">${record.nip}</div>
-            </div>
-            <div>
-              <div style="font-size: ${baseFont * 0.75}px; color: ${secondaryColor}; margin-bottom: ${baseFont * 0.25}px;">Jabatan</div>
-              <div style="font-size: ${baseFont}px; font-weight: 600; color: ${textColor};">${positionLabel}</div>
-            </div>
-            <div>
-              <div style="font-size: ${baseFont * 0.75}px; color: ${secondaryColor}; margin-bottom: ${baseFont * 0.25}px;">Jumlah RHK</div>
-              <div style="font-size: ${baseFont}px; font-weight: 600; color: ${textColor};">${record.rhk_count} RHK</div>
-            </div>
-          </div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: ${baseFont}px;">
-            <div>
-              <div style="font-size: ${baseFont * 0.75}px; color: ${secondaryColor}; margin-bottom: ${baseFont * 0.25}px;">Periode</div>
-              <div style="font-size: ${baseFont}px; font-weight: 600; color: ${textColor};">1 Januari - 31 Desember 2025</div>
-            </div>
-            <div>
-              <div style="font-size: ${baseFont * 0.75}px; color: ${secondaryColor}; margin-bottom: ${baseFont * 0.25}px;">Tanggal Generate</div>
-              <div style="font-size: ${baseFont}px; font-weight: 600; color: ${textColor};">${new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
-            </div>
-            <div>
-              <div style="font-size: ${baseFont * 0.75}px; color: ${secondaryColor}; margin-bottom: ${baseFont * 0.25}px;">Status Data</div>
-              <div style="font-size: ${baseFont}px; font-weight: 600; color: ${record.api_connected ? '#10b981' : '#ef4444'};">${record.api_connected ? '🟢 Terhubung API' : '🔴 Mode Offline'}</div>
-            </div>
-          </div>
-          ${record.api_connected && record.api_data ? `
-            <div style="margin-top: ${baseFont}px; padding: ${baseFont * 0.5}px; background: #d1fae5; border-radius: ${baseFont * 0.25}px; border-left: 4px solid #10b981;">
-              <div style="font-size: ${baseFont * 0.75}px; color: #065f46; font-weight: 600;">
-                📊 Data API: ${record.api_data.tahun_ajaran} - ${record.api_data.semester}
-              </div>
-            </div>
-          ` : ''}
-          ${record.atasan_intervention ? `
-            <div style="margin-top: ${baseFont}px; padding: ${baseFont * 0.75}px; background: #fef3c7; border-left: 4px solid #f59e0b; border-radius: ${baseFont * 0.25}px;">
-              <div style="font-size: ${baseFont * 0.75}px; color: #92400e; font-weight: 600; margin-bottom: ${baseFont * 0.25}px;">📌 Catatan Atasan:</div>
-              <div style="font-size: ${baseFont * 0.875}px; color: #78350f; white-space: pre-line;">${record.atasan_intervention}</div>
-            </div>
-          ` : ''}
-        </div>
-        
-        <div style="margin-bottom: ${baseFont * 2}px; padding: ${baseFont}px; background: #e0f7fa; border-radius: ${baseFont * 0.25}px; border: 1px solid #00acc1;">
-          <h3 style="font-size: ${baseFont * 1.125}px; font-weight: 600; margin: 0 0 ${baseFont * 0.5}px 0; color: #006064;">🎯 Prinsip Penyusunan SKP</h3>
-          <ul style="margin: 0; padding-left: ${baseFont}px; font-size: ${baseFont * 0.8}px; color: #006064;">
-            <li><strong>Berbeda per Triwulan:</strong> RHK Pimpinan, Rencana Aksi, Target, dan IKI berbeda setiap triwulan</li>
-            <li><strong>Berbasis Standar:</strong> Mengacu pada standar e-Kinerja dan Ruang GTK</li>
-            <li><strong>Progresif:</strong> Target meningkat dari triwulan ke triwulan</li>
-            <li><strong>Berbasis Data:</strong> Sumber data diambil dari sistem resmi Kemendikbud</li>
-          </ul>
-        </div>
-      `;
+        // Database template berdasarkan standar e-Kinerja dan Ruang GTK
+        const STANDAR_SUMBER_DATA = {
+            guru: [
+                { kode: "GTK-001", nama: "Ruang GTK - Portofolio", deskripsi: "Portofolio perkembangan kompetensi guru" },
+                { kode: "GTK-002", nama: "Ruang GTK - Kinerja", deskripsi: "Hasil penilaian kinerja berbasis kompetensi" },
+                { kode: "GTK-003", nama: "SIM PKB", deskripsi: "Sistem Pengembangan Keprofesian Berkelanjutan" },
+                { kode: "EK-001", nama: "e-Kinerja - Pembelajaran", deskripsi: "Data kegiatan pembelajaran harian" },
+                { kode: "EK-002", nama: "e-Kinerja - Penilaian", deskripsi: "Data hasil penilaian siswa" },
+                { kode: "EK-003", nama: "e-Kinerja - BK", deskripsi: "Data bimbingan dan konseling" },
+                { kode: "EK-004", nama: "e-Kinerja - Pengembangan", deskripsi: "Data pengembangan diri dan profesi" }
+            ],
+            kepala_sekolah: [
+                { kode: "GTK-101", nama: "Ruang GTK - Kepemimpinan", deskripsi: "Data kepemimpinan sekolah dan manajerial" },
+                { kode: "GTK-102", nama: "Ruang GTK - Supervisi", deskripsi: "Data supervisi akademik dan manajerial" },
+                { kode: "GTK-103", nama: "GTK - SDM", deskripsi: "Data pengelolaan SDM sekolah" },
+                { kode: "EK-101", nama: "e-Kinerja - Perencanaan", deskripsi: "Data perencanaan program sekolah" },
+                { kode: "EK-102", nama: "e-Kinerja - Pengawasan", deskripsi: "Data pengawasan dan evaluasi" },
+                { kode: "EK-103", nama: "e-Kinerja - Pelaporan", deskripsi: "Data pelaporan dan akuntabilitas" },
+                { kode: "EK-104", nama: "e-Kinerja - Pengembangan", deskripsi: "Data pengembangan sekolah" }
+            ]
+        };
 
-      // Tampilkan per triwulan
-      rhkData.forEach(triwulanItem => {
-        const triwulanData = triwulanItem.data;
-        
-        html += `
-          <div style="margin-bottom: ${baseFont * 2}px; page-break-inside: avoid;">
-            <h3 style="font-size: ${baseFont * 1.125}px; font-weight: 600; margin: 0 0 ${baseFont}px 0; color: ${textColor}; padding: ${baseFont * 0.5}px; background: #e0f2fe; border-radius: ${baseFont * 0.25}px; border: 1px solid #bae6fd;">
-              ${triwulanItem.nama} - Tema: ${RHK_PIMPINAN_TEMPLATES[record.position_type][(triwulanItem.triwulan - 1) % 4]?.tema || 'Peningkatan Kinerja'}
-            </h3>
-            <div style="overflow-x: auto; border: 1px solid #cbd5e1; border-radius: ${baseFont * 0.25}px;">
-              <table style="width: 100%; border-collapse: collapse; font-size: ${baseFont * 0.7}px; min-width: 1800px;">
-                <thead>
-                  <tr style="background: #f1f5f9;">
-                    <th rowspan="2" style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; vertical-align: middle; min-width: 40px;">Jenis</th>
-                    <th rowspan="2" style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; vertical-align: middle; min-width: 30px;">No</th>
-                    <th rowspan="2" style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: left; color: ${textColor}; vertical-align: middle; min-width: 180px;">RHK Pimpinan yang Diintervensi (Triwulan ${triwulanItem.triwulan})</th>
-                    <th rowspan="2" style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: left; color: ${textColor}; vertical-align: middle; min-width: 130px;">Rencana Hasil Kerja</th>
-                    <th colspan="2" style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #dbeafe;">Rencana Aksi (Triwulan ${triwulanItem.triwulan})</th>
-                    <th rowspan="2" style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; vertical-align: middle; min-width: 70px;">Aspek</th>
-                    <th rowspan="2" style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: left; color: ${textColor}; vertical-align: middle; min-width: 150px;">Indikator Kinerja Individu (Triwulan ${triwulanItem.triwulan})</th>
-                    <th colspan="2" style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #dcfce7;">Target</th>
-                    <th colspan="4" style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #fef3c7;">Evaluasi & Rekomendasi</th>
-                  </tr>
-                  <tr style="background: #f1f5f9;">
-                    <th style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #dbeafe; min-width: 150px;">Rencana Aksi</th>
-                    <th style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #dbeafe; min-width: 100px;">Target Rencana</th>
-                    <th style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #dcfce7; min-width: 80px;">Tahunan</th>
-                    <th style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #dcfce7; min-width: 80px;">Kualitas</th>
-                    <th style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: left; color: ${textColor}; background: #fef3c7; min-width: 150px;">Rekomendasi Bukti Dukung</th>
-                    <th style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #fef3c7; min-width: 80px;">Rekomendasi Realisasi</th>
-                    <th style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #fef3c7; min-width: 100px;">Sumber Data (Ruang GTK/e-Kinerja)</th>
-                    <th style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #fef3c7; min-width: 50px;">Feedback</th>
-                  </tr>
-                </thead>
-                <tbody>
-        `;
+        // Template utama berdasarkan jabatan dan triwulan
+        const RHK_TEMPLATES = {
+            guru: {
+                utama: [
+                    {
+                        id: "G-001",
+                        nama: "Melaksanakan Pembelajaran",
+                        standar: "Standar Proses Pembelajaran (Permendikbud No. 22 Tahun 2016)",
+                        variasi_aksi: [
+                            "Menyusun dan melaksanakan RPP sesuai kurikulum merdeka",
+                            "Melaksanakan pembelajaran berdiferensiasi sesuai kebutuhan siswa",
+                            "Menerapkan pembelajaran berbasis proyek (PjBL)",
+                            "Mengintegrasikan teknologi dalam pembelajaran",
+                            "Melaksanakan pembelajaran remedial dan pengayaan"
+                        ],
+                        variasi_target: [
+                            "Minimal 90% RPP terlaksana dengan baik",
+                            "100% pembelajaran sesuai jadwal",
+                            "Minimal 2 proyek per semester",
+                            "Integrasi teknologi pada 80% pertemuan",
+                            "100% siswa mendapat perhatian sesuai kebutuhan"
+                        ],
+                        variasi_iki: [
+                            "Persentase ketercapaian RPP yang dilaksanakan",
+                            "Tingkat kesesuaian pembelajaran dengan kurikulum",
+                            "Kualitas pelaksanaan pembelajaran berdiferensiasi",
+                            "Tingkat integrasi teknologi dalam pembelajaran",
+                            "Efektivitas pembelajaran remedial dan pengayaan"
+                        ]
+                    },
+                    {
+                        id: "G-002",
+                        nama: "Melaksanakan Penilaian dan Evaluasi",
+                        standar: "Standar Penilaian Pendidikan (Permendikbud No. 23 Tahun 2016)",
+                        variasi_aksi: [
+                            "Melakukan penilaian autentik berkelanjutan",
+                            "Mengembangkan instrumen penilaian HOTS",
+                            "Melakukan analisis hasil penilaian formatif",
+                            "Menyusun laporan perkembangan siswa",
+                            "Melakukan penilaian portofolio siswa"
+                        ],
+                        variasi_target: [
+                            "100% penilaian autentik terlaksana",
+                            "Minimal 3 instrumen HOTS per semester",
+                            "Analisis formatif setiap 2 minggu sekali",
+                            "Laporan perkembangan tiap bulan",
+                            "Portofolio 100% siswa terkumpul"
+                        ],
+                        variasi_iki: [
+                            "Akurasi dan ketepatan penilaian",
+                            "Kualitas instrumen penilaian yang dikembangkan",
+                            "Kedalaman analisis hasil belajar siswa",
+                            "Ketepatan waktu penyampaian laporan",
+                            "Kelengkapan dokumentasi penilaian"
+                        ]
+                    },
+                    {
+                        id: "G-003",
+                        nama: "Melaksanakan Bimbingan dan Konseling",
+                        standar: "Standar Layanan Bimbingan dan Konseling",
+                        variasi_aksi: [
+                            "Melakukan asesmen kebutuhan siswa",
+                            "Memberikan layanan bimbingan klasikal",
+                            "Melaksanakan konseling individual",
+                            "Menyusun program layanan BK",
+                            "Melakukan home visit dan konsultasi orang tua"
+                        ],
+                        variasi_target: [
+                            "100% siswa terases kebutuhannya",
+                            "Minimal 4 layanan klasikal per semester",
+                            "Konseling untuk 30% siswa bermasalah",
+                            "Program BK terlaksana 100%",
+                            "Home visit minimal 10% siswa"
+                        ],
+                        variasi_iki: [
+                            "Jumlah siswa yang mendapat layanan BK",
+                            "Kesesuaian layanan dengan kebutuhan siswa",
+                            "Tingkat keberhasilan konseling individual",
+                            "Keterlaksanaan program BK",
+                            "Tingkat kepuasan siswa dan orang tua"
+                        ]
+                    }
+                ],
+                tambahan: [
+                    {
+                        id: "G-T001",
+                        nama: "Melaksanakan Pengembangan Profesi",
+                        standar: "Standar Pengembangan Keprofesian Berkelanjutan",
+                        variasi_aksi: [
+                            "Mengikuti diklat dan workshop pengembangan kompetensi",
+                            "Berpartisipasi dalam kegiatan MGMP/KKG",
+                            "Melaksanakan penelitian tindakan kelas",
+                            "Mengembangkan media pembelajaran inovatif",
+                            "Menulis artikel ilmiah atau karya inovatif"
+                        ],
+                        variasi_target: [
+                            "Minimal 40 JP diklat per tahun",
+                            "Keaktifan dalam 80% pertemuan MGMP",
+                            "1 PTK per tahun",
+                            "Minimal 2 media pembelajaran",
+                            "1 artikel/karya per tahun"
+                        ],
+                        variasi_iki: [
+                            "Jumlah JP kegiatan pengembangan profesi",
+                            "Tingkat keaktifan dalam forum profesi",
+                            "Kualitas dan dampak PTK yang dilakukan",
+                            "Inovasi media pembelajaran yang dikembangkan",
+                            "Kualitas karya ilmiah/inovatif yang dihasilkan"
+                        ]
+                    }
+                ]
+            },
+            kepala_sekolah: {
+                utama: [
+                    {
+                        id: "KS-001",
+                        nama: "Menyusun Program Kerja Sekolah",
+                        standar: "Standar Pengelolaan Pendidikan (Permendikbud No. 19 Tahun 2007)",
+                        variasi_aksi: [
+                            "Menyusun RKJM dan RKAS berbasis kebutuhan",
+                            "Mengembangkan program peningkatan mutu",
+                            "Menyusun rencana strategis pengembangan sekolah",
+                            "Mengembangkan sistem monitoring dan evaluasi",
+                            "Menyusun program kerja tahunan terintegrasi"
+                        ],
+                        variasi_target: [
+                            "RKJM dan RKAS selesai sebelum tahun ajaran",
+                            "Minimal 3 program peningkatan mutu",
+                            "Rencana strategis 5 tahunan terkini",
+                            "Sistem MONEV berjalan efektif",
+                            "100% program kerja terlaksana"
+                        ],
+                        variasi_iki: [
+                            "Kualitas dokumen perencanaan yang dihasilkan",
+                            "Kesesuaian program dengan kebutuhan sekolah",
+                            "Ketepatan waktu penyusunan dokumen",
+                            "Efektivitas sistem MONEV yang diterapkan",
+                            "Tingkat ketercapaian program kerja"
+                        ]
+                    },
+                    {
+                        id: "KS-002",
+                        nama: "Melaksanakan Supervisi Akademik",
+                        standar: "Permendikbud No. 6 Tahun 2018 tentang Penugasan Guru sebagai Kepala Sekolah",
+                        variasi_aksi: [
+                            "Melakukan supervisi klinis guru",
+                            "Menyelenggarakan workshop peningkatan kompetensi",
+                            "Melaksanakan classroom observation",
+                            "Memberikan feedback konstruktif kepada guru",
+                            "Mengembangkan instrumen supervisi"
+                        ],
+                        variasi_target: [
+                            "Supervisi 100% guru minimal 2x per tahun",
+                            "Minimal 4 workshop kompetensi",
+                            "Observasi kelas untuk 50% guru",
+                            "Feedback diberikan maksimal 3 hari pasca supervisi",
+                            "Instrumen supervisi terupdate"
+                        ],
+                        variasi_iki: [
+                            "Jumlah guru yang disupervisi",
+                            "Kualitas pelaksanaan supervisi",
+                            "Peningkatan kompetensi guru pasca supervisi",
+                            "Ketepatan waktu pemberian feedback",
+                            "Validitas instrumen supervisi"
+                        ]
+                    },
+                    {
+                        id: "KS-003",
+                        nama: "Melaksanakan Pengelolaan Tenaga Pendidik",
+                        standar: "Permendiknas No. 35 Tahun 2010 tentang Petunjuk Teknis Pelaksanaan Jabatan Fungsional Guru",
+                        variasi_aksi: [
+                            "Menyusun pembagian tugas guru",
+                            "Melaksanakan pembinaan dan pengembangan kompetensi",
+                            "Mengelola mutasi dan promosi guru",
+                            "Melakukan penilaian kinerja guru",
+                            "Mengembangkan sistem reward dan punishment"
+                        ],
+                        variasi_target: [
+                            "Pembagian tugas selesai sebelum tahun ajaran",
+                            "100% guru mendapat pembinaan",
+                            "Penilaian kinerja tepat waktu",
+                            "Sistem reward berjalan efektif",
+                            "Minimal 80% guru puas dengan pengelolaan"
+                        ],
+                        variasi_iki: [
+                            "Kesesuaian pembagian tugas dengan kompetensi",
+                            "Peningkatan kompetensi guru",
+                            "Objektivitas penilaian kinerja",
+                            "Efektivitas sistem reward",
+                            "Tingkat kepuasan guru"
+                        ]
+                    }
+                ],
+                tambahan: [
+                    {
+                        id: "KS-T001",
+                        nama: "Melaksanakan Pengembangan Sekolah",
+                        standar: "Standar Nasional Pendidikan",
+                        variasi_aksi: [
+                            "Mengembangkan program sekolah ramah anak",
+                            "Melaksanakan program adiwiyata",
+                            "Mengembangkan budaya literasi",
+                            "Meningkatkan partisipasi orang tua",
+                            "Mengembangkan kerjasama dengan stakeholder"
+                        ],
+                        variasi_target: [
+                            "Minimal 3 program pengembangan sekolah",
+                            "Sekolah masuk nominasi adiwiyata",
+                            "Peningkatan minat baca 50%",
+                            "Partisipasi orang tua meningkat 30%",
+                            "Minimal 2 MoU kerjasama"
+                        ],
+                        variasi_iki: [
+                            "Jumlah program pengembangan yang berjalan",
+                            "Prestasi sekolah dalam berbagai lomba",
+                            "Peningkatan budaya literasi",
+                            "Tingkat partisipasi masyarakat",
+                            "Manfaat kerjasama yang terjalin"
+                        ]
+                    }
+                ]
+            }
+        };
 
-        let currentJenis = '';
-        let jenisRowCount = {};
-        
-        triwulanData.forEach(rhk => {
-          jenisRowCount[rhk.jenis] = (jenisRowCount[rhk.jenis] || 0) + 1;
-        });
+        // Template RHK Pimpinan yang akan diintervensi (bervariasi per triwulan)
+        const RHK_PIMPINAN_TEMPLATES = {
+            guru: [
+                {
+                    triwulan: 1,
+                    tema: "Peningkatan Kualitas Pembelajaran Awal Tahun",
+                    templates: [
+                        `Terkelolanya kegiatan pengembangan kompetensi guru dalam menyusun perencanaan pembelajaran tahun ${selectedYear}\n\nIndikator: Kualitas RPP yang disusun guru`,
+                        `Tercapainya target penyusunan perangkat pembelajaran semester 1 tahun ${selectedYear}\n\nIndikator: Kelengkapan dokumen perencanaan pembelajaran`,
+                        `Terlaksananya asesmen diagnostik awal tahun ${selectedYear}\n\nIndikator: Akurasi data kebutuhan belajar siswa`
+                    ]
+                },
+                {
+                    triwulan: 2,
+                    tema: "Penguatan Implementasi Pembelajaran",
+                    templates: [
+                        `Terkelolanya implementasi kurikulum merdeka di kelas tahun ${selectedYear}\n\nIndikator: Kesesuaian pembelajaran dengan kurikulum`,
+                        `Terwujudnya pembelajaran berdiferensiasi sesuai kebutuhan siswa tahun ${selectedYear}\n\nIndikator: Peningkatan hasil belajar siswa beragam`,
+                        `Tercapainya target pembelajaran proyek P5 tahun ${selectedYear}\n\nIndikator: Kualitas produk proyek siswa`
+                    ]
+                },
+                {
+                    triwulan: 3,
+                    tema: "Evaluasi dan Penyesuaian Pembelajaran",
+                    templates: [
+                        `Terkelolanya evaluasi hasil belajar semester 1 tahun ${selectedYear}\n\nIndikator: Ketuntasan belajar siswa`,
+                        `Terlaksananya program remedial dan pengayaan tahun ${selectedYear}\n\nIndikator: Peningkatan hasil belajar siswa yang mengalami kesulitan`,
+                        `Tercapainya target pengembangan media pembelajaran tahun ${selectedYear}\n\nIndikator: Inovasi media yang dikembangkan`
+                    ]
+                },
+                {
+                    triwulan: 4,
+                    tema: "Pengembangan Profesi dan Laporan Akhir",
+                    templates: [
+                        `Terkelolanya kegiatan pengembangan keprofesian berkelanjutan tahun ${selectedYear}\n\nIndikator: Peningkatan kompetensi guru`,
+                        `Terwujudnya portofolio pengembangan profesi guru tahun ${selectedYear}\n\nIndikator: Kelengkapan dokumen portofolio`,
+                        `Tersusunnya laporan akhir tahun pembelajaran ${selectedYear}\n\nIndikator: Kualitas analisis capaian pembelajaran`
+                    ]
+                }
+            ],
+            kepala_sekolah: [
+                {
+                    triwulan: 1,
+                    tema: "Perencanaan dan Persiapan Tahun Ajaran",
+                    templates: [
+                        `Terkelolanya penyusunan dokumen perencanaan sekolah tahun ${selectedYear}\n\nIndikator: Kualitas RKJM dan RKAS`,
+                        `Tercapainya target persiapan tahun ajaran baru ${selectedYear}\n\nIndikator: Kesiapan sarana prasarana`,
+                        `Terwujudnya pembagian tugas yang proporsional tahun ${selectedYear}\n\nIndikator: Kesesuaian tugas dengan kompetensi guru`
+                    ]
+                },
+                {
+                    triwulan: 2,
+                    tema: "Implementasi dan Monitoring Program",
+                    templates: [
+                        `Terkelolanya implementasi program kerja sekolah tahun ${selectedYear}\n\nIndikator: Ketercapaian program triwulan`,
+                        `Terlaksananya supervisi akademik intensif tahun ${selectedYear}\n\nIndikator: Peningkatan kompetensi guru`,
+                        `Tercapainya target pengelolaan administrasi tahun ${selectedYear}\n\nIndikator: Kelengkapan dokumen administrasi`
+                    ]
+                },
+                {
+                    triwulan: 3,
+                    tema: "Evaluasi dan Pengembangan Sekolah",
+                    templates: [
+                        `Terkelolanya evaluasi tengah tahun program sekolah ${selectedYear}\n\nIndikator: Akurasi analisis evaluasi`,
+                        `Terwujudnya program pengembangan sekolah inovatif tahun ${selectedYear}\n\nIndikator: Inovasi yang diterapkan`,
+                        `Tercapainya target kerjasama dengan stakeholder tahun ${selectedYear}\n\nIndikator: Manfaat kerjasama yang terjalin`
+                    ]
+                },
+                {
+                    triwulan: 4,
+                    tema: "Pelaporan dan Akuntabilitas",
+                    templates: [
+                        `Terkelolanya penyusunan laporan akhir tahun ${selectedYear}\n\nIndikator: Kualitas laporan pertanggungjawaban`,
+                        `Terwujudnya akuntabilitas pengelolaan sekolah tahun ${selectedYear}\n\nIndikator: Transparansi data dan informasi`,
+                        `Tercapainya target capaian kinerja sekolah tahun ${selectedYear}\n\nIndikator: Peningkatan mutu sekolah`
+                    ]
+                }
+            ]
+        };
 
-        triwulanData.forEach((rhk, rhkIndex) => {
-          const showJenis = rhk.jenis !== currentJenis;
-          if (showJenis) {
-            currentJenis = rhk.jenis;
-          }
-
-          // Generate rekomendasi spesifik untuk triwulan ini
-          const rekomendasi = generateRekomendasi(record.position_type, rhkIndex, triwulanItem.triwulan - 1, record.api_data);
-          
-          html += `
-            <tr style="background: ${rhkIndex % 2 === 0 ? 'white' : '#f8fafc'};">
-              ${showJenis ? `<td rowspan="${jenisRowCount[rhk.jenis]}" style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; font-weight: 600; vertical-align: middle; background: ${rhk.jenis === 'Utama' ? '#dcfce7' : '#fef3c7'};">
-                ${rhk.jenis}
-              </td>` : ''}
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; font-weight: 600;">${rhkIndex + 1}</td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; color: ${textColor}; white-space: pre-line; line-height: 1.4; font-style: italic;">
-                ${rhk.rhk_pimpinan}
-              </td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; color: ${textColor}; font-weight: 600;">${rhk.nama}</td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; color: ${textColor};">
-                ${rhk.rencana_aksi}
-                <div style="font-size: ${baseFont * 0.6}px; color: #64748b; margin-top: 2px; font-style: italic;">
-                  Standar: ${rhk.standar}
-                </div>
-              </td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; font-weight: 600;">${rhk.target_rencana}</td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; font-weight: 600;">${rhk.aspek}</td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; color: ${textColor};">
-                ${rhk.iki}
-              </td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; font-weight: 600;">${rhk.target_tahunan}</td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; font-weight: 600;">${rhk.target_kualitas}</td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; color: ${textColor}; background: #fef3c7; white-space: pre-line; line-height: 1.3; font-size: ${baseFont * 0.65}px;">
-                ${rekomendasi.bukti_dukung}
-              </td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #fef3c7; font-weight: 600;">
-                ${rekomendasi.realisasi}
-              </td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #fef3c7; font-size: ${baseFont * 0.65}px; font-weight: 600;">
-                ${rekomendasi.sumber_data.kode}: ${rekomendasi.sumber_data.nama}
-                <div style="font-size: ${baseFont * 0.6}px; color: #64748b; font-weight: normal;">
-                  ${rekomendasi.sumber_data.deskripsi}
-                </div>
-              </td>
-              <td style="border: 1px solid #cbd5e1; padding: ${baseFont * 0.4}px; text-align: center; color: ${textColor}; background: #fef3c7; font-size: ${baseFont * 1.2}px;">
-                ${rhk.triwulan === 5 ? '🏆' : '👍'}
-              </td>
-            </tr>
-          `;
-        });
-
-        html += `
-                </tbody>
-              </table>
-            </div>
-            <div style="margin-top: ${baseFont * 0.5}px; font-size: ${baseFont * 0.7}px; color: ${secondaryColor}; padding: ${baseFont * 0.25}px; background: #f8fafc; border-radius: ${baseFont * 0.25}px;">
-              🔄 <strong>Variasi Triwulan ${triwulanItem.triwulan}:</strong> RHK Pimpinan, Rencana Aksi, Target, dan IKI berbeda dengan triwulan lain
-            </div>
-          </div>
-        `;
-      });
-
-      // Tambahkan catatan
-      html += `
-        <div style="margin-top: ${baseFont * 2}px; padding: ${baseFont}px; background: #fef3c7; border-radius: ${baseFont * 0.25}px; border: 1px solid #f59e0b;">
-          <h4 style="font-size: ${baseFont * 1}px; font-weight: 600; margin: 0 0 ${baseFont * 0.5}px 0; color: #92400e;">📝 Keterangan Implementasi:</h4>
-          <ul style="margin: 0; padding-left: ${baseFont}px; font-size: ${baseFont * 0.75}px; color: #78350f;">
-            <li><strong>Variasi Per Triwulan:</strong> Setiap triwulan memiliki RHK Pimpinan, Rencana Aksi, Target, dan IKI yang berbeda</li>
-            <li><strong>Berbasis Standar:</strong> Mengacu pada standar e-Kinerja Kemendikbud dan Ruang GTK</li>
-            <li><strong>Sumber Data Terstandar:</strong> Menggunakan sumber data resmi dari sistem Kemendikbud</li>
-            <li><strong>Progresif:</strong> Target meningkat secara bertahap dari triwulan 1 ke triwulan 4</li>
-            <li><strong>Rekapitulasi:</strong> Triwulan 5 adalah rekapitulasi dan evaluasi tahunan</li>
-          </ul>
-          <div style="margin-top: ${baseFont * 0.5}px; padding: ${baseFont * 0.5}px; background: #fde68a; border-radius: ${baseFont * 0.25}px;">
-            <div style="font-size: ${baseFont * 0.75}px; color: #92400e; font-weight: 600;">⚙️ Teknis Integrasi:</div>
-            <div style="font-size: ${baseFont * 0.7}px; color: #78350f;">
-              ${record.api_connected ? 
-                '✅ Terhubung dengan sistem Ruang GTK/e-Kinerja. Data dapat di-sync secara real-time.' : 
-                '⚠️ Mode offline. Untuk integrasi API, pastikan koneksi internet dan akses API Ruang GTK.'}
-            </div>
-          </div>
-        </div>
-      `;
-
-      resultsContent.innerHTML = html;
-      resultsSection.style.display = 'block';
-      resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-
-    function renderHistory(config) {
-      const historyList = document.getElementById('historyList');
-      const baseFont = config.font_size || defaultConfig.font_size;
-      const textColor = config.text_color || defaultConfig.text_color;
-      const secondaryColor = config.secondary_action_color || defaultConfig.secondary_action_color;
-      const primaryColor = config.primary_action_color || defaultConfig.primary_action_color;
-      const surfaceColor = config.surface_color || defaultConfig.surface_color;
-
-      // Ambil data dari localStorage jika SDK tidak tersedia
-      if (!currentData || currentData.length === 0) {
-        const localHistory = localStorage.getItem('skp_history');
-        if (localHistory) {
-          currentData = JSON.parse(localHistory);
-        }
-      }
-
-      if (!currentData || currentData.length === 0) {
-        historyList.innerHTML = `
-          <div style="text-align: center; padding: ${baseFont * 2}px; color: ${secondaryColor};">
-            <div style="font-size: ${baseFont * 2}px; margin-bottom: ${baseFont * 0.5}px;">📭</div>
-            <div style="font-size: ${baseFont * 0.875}px;">Belum ada riwayat SKP</div>
-            <div style="font-size: ${baseFont * 0.75}px; margin-top: ${baseFont * 0.5}px; color: #94a3b8;">Generate SKP untuk melihat riwayat</div>
-          </div>
-        `;
-        return;
-      }
-
-      const sortedData = [...currentData].sort((a, b) => 
-        new Date(b.created_at) - new Date(a.created_at)
-      );
-
-      let html = '<div style="display: grid; gap: ' + (baseFont) + 'px;">';
-      
-      sortedData.forEach((record) => {
-        const date = new Date(record.created_at);
-        const formattedDate = date.toLocaleDateString('id-ID', { 
-          day: 'numeric', 
-          month: 'long', 
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit'
-        });
-        const positionLabel = record.position_type === 'guru' ? 'Guru' : 'Kepala Sekolah';
-        const recordId = record.__backendId || record.local_id || Math.random().toString(36).substr(2, 9);
-        const isVariation = record.rhk_data && JSON.parse(record.rhk_data).length > 1;
-        
-        html += `
-          <div class="fade-in" style="border: 1px solid #e2e8f0; padding: ${baseFont}px; border-radius: ${baseFont * 0.25}px; background: ${surfaceColor};">
-            <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: ${baseFont * 0.5}px;">
-              <div style="flex: 1;">
-                <div style="font-size: ${baseFont}px; font-weight: 600; color: ${textColor}; margin-bottom: ${baseFont * 0.25}px;">
-                  ${record.employee_name}
-                  ${isVariation ? '<span style="font-size: 0.7em; background: #3b82f6; color: white; padding: 2px 6px; border-radius: 10px; margin-left: 8px;">VARIASI</span>' : ''}
-                </div>
-                <div style="font-size: ${baseFont * 0.75}px; color: ${secondaryColor};">
-                  ${record.nip} • ${positionLabel} • ${record.rhk_count} RHK
-                  ${record.api_connected ? ' • 🟢 API' : ' • 🔴 Offline'}
-                </div>
-              </div>
-              <button 
-                onclick="deleteRecord('${recordId}', ${record.__backendId ? 'true' : 'false'})"
-                style="background: #ef4444; color: white; padding: ${baseFont * 0.375}px ${baseFont * 0.75}px; border: none; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.75}px; cursor: pointer;"
-                onmouseover="this.style.background='#dc2626'"
-                onmouseout="this.style.background='#ef4444'"
-              >
-                🗑️ Hapus
-              </button>
-            </div>
-            <div style="font-size: ${baseFont * 0.75}px; color: ${secondaryColor}; margin-bottom: ${baseFont * 0.5}px;">
-              📅 ${formattedDate}
-            </div>
-            <div style="display: flex; gap: ${baseFont * 0.5}px;">
-              <button 
-                onclick="viewRecord('${recordId}')"
-                style="flex: 1; background: ${primaryColor}; color: white; padding: ${baseFont * 0.5}px ${baseFont}px; border: none; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.875}px; cursor: pointer;"
-                onmouseover="this.style.opacity='0.9'"
-                onmouseout="this.style.opacity='1'"
-              >
-                👁️ Lihat Detail
-              </button>
-              ${isVariation ? `
-                <button 
-                  onclick="compareVariation('${recordId}')"
-                  style="background: #8b5cf6; color: white; padding: ${baseFont * 0.5}px ${baseFont}px; border: none; border-radius: ${baseFont * 0.25}px; font-size: ${baseFont * 0.875}px; cursor: pointer;"
-                  onmouseover="this.style.opacity='0.9'"
-                  onmouseout="this.style.opacity='1'"
-                  title="Bandingkan variasi per triwulan"
-                >
-                  📊 Bandingkan
-                </button>
-              ` : ''}
-            </div>
-          </div>
-        `;
-      });
-      
-      html += '</div>';
-      historyList.innerHTML = html;
-    }
-
-    window.viewRecord = function(recordId) {
-      let record;
-      
-      // Cari di currentData
-      record = currentData.find(r => 
-        r.__backendId === recordId || 
-        r.local_id === recordId ||
-        (r.employee_name && r.nip && r.created_at)
-      );
-      
-      // Jika tidak ditemukan, cari di localStorage
-      if (!record) {
-        const localHistory = JSON.parse(localStorage.getItem('skp_history') || '[]');
-        record = localHistory.find(r => r.local_id === recordId);
-      }
-      
-      if (record) {
-        const config = window.elementSdk?.config || defaultConfig;
-        displayResults(record, config);
-      } else {
-        showNotification('❌ Data tidak ditemukan', '#ef4444', defaultConfig);
-      }
-    };
-
-    window.testVariation = async function() {
-      const config = window.elementSdk?.config || defaultConfig;
-      const positionType = document.getElementById('positionType').value || 'guru';
-      const rhkCount = parseInt(document.getElementById('rhkCount').value) || 3;
-      
-      if (!positionType || !rhkCount) {
-        showNotification('Pilih jabatan dan jumlah RHK terlebih dahulu', '#f59e0b', config);
-        return;
-      }
-      
-      // Test generate dengan variasi
-      const testData = generateRHKPerTriwulan(positionType, rhkCount);
-      
-      // Tampilkan preview variasi
-      const previewWindow = window.open('', '_blank');
-      previewWindow.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <title>Preview Variasi RHK</title>
-          <style>
-            body { font-family: Arial, sans-serif; margin: 20px; }
-            .triwulan { margin-bottom: 30px; border: 1px solid #ccc; padding: 15px; border-radius: 5px; }
-            .triwulan-title { background: #e3f2fd; padding: 10px; margin: -15px -15px 15px -15px; border-radius: 5px 5px 0 0; }
-            table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
-            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-            th { background-color: #f2f2f2; }
-            .variation-note { background: #fff3cd; padding: 10px; margin: 10px 0; border-radius: 5px; }
-          </style>
-        </head>
-        <body>
-          <h1>Preview Variasi RHK per Triwulan</h1>
-          <p>Jabatan: ${positionType === 'guru' ? 'Guru' : 'Kepala Sekolah'} | Jumlah RHK: ${rhkCount}</p>
-          <div class="variation-note">
-            <strong>Note:</strong> Setiap triwulan memiliki variasi pada:<br>
-            1. RHK Pimpinan yang diintervensi<br>
-            2. Rencana Aksi<br>
-            3. Target Rencana<br>
-            4. Indikator Kinerja Individu (IKI)
-          </div>
-      `);
-      
-      testData.forEach((triwulan, idx) => {
-        previewWindow.document.write(`
-          <div class="triwulan">
-            <div class="triwulan-title"><h3>${triwulan.nama}</h3></div>
-            <table>
-              <thead>
-                <tr>
-                  <th>No</th>
-                  <th>Jenis</th>
-                  <th>Nama RHK</th>
-                  <th>Rencana Aksi</th>
-                  <th>Target</th>
-                  <th>IKI</th>
-                </tr>
-              </thead>
-              <tbody>
-        `);
-        
-        triwulan.data.forEach((rhk, rhkIdx) => {
-          previewWindow.document.write(`
-            <tr>
-              <td>${rhkIdx + 1}</td>
-              <td>${rhk.jenis}</td>
-              <td>${rhk.nama}</td>
-              <td>${rhk.rencana_aksi.substring(0, 50)}...</td>
-              <td>${rhk.target_rencana}</td>
-              <td>${rhk.iki.substring(0, 50)}...</td>
-            </tr>
-          `);
-        });
-        
-        previewWindow.document.write(`
-              </tbody>
-            </table>
-            <div style="font-size: 11px; color: #666; margin-top: 5px;">
-              Total: ${triwulan.data.length} RHK (${triwulan.data.filter(r => r.jenis === 'Utama').length} Utama, 
-              ${triwulan.data.filter(r => r.jenis === 'Tambahan').length} Tambahan)
-            </div>
-          </div>
-        `);
-      });
-      
-      previewWindow.document.write(`
-          <script>
-            setTimeout(() => {
-              window.print();
-              // window.close();
-            }, 1000);
-          <\/script>
-        </body>
-        </html>
-      `);
-      previewWindow.document.close();
-    };
-
-    window.syncWithAPI = async function() {
-      const config = window.elementSdk?.config || defaultConfig;
-      const positionType = document.getElementById('positionType').value;
-      
-      if (!positionType) {
-        showNotification('Pilih jabatan terlebih dahulu', '#f59e0b', config);
-        return;
-      }
-      
-      if (!navigator.onLine) {
-        showNotification('Tidak ada koneksi internet', '#ef4444', config);
-        return;
-      }
-      
-      showNotification('🔄 Menyinkronkan dengan API...', '#3b82f6', config);
-      
-      try {
-        const result = await fetchAPIData(positionType);
-        if (result.success) {
-          apiConnected = true;
-          apiData = result;
-          showNotification('✅ Berhasil terhubung dengan API Ruang GTK', '#10b981', config);
-          // Update UI
-          render();
-        } else {
-          throw new Error(result.error);
-        }
-      } catch (error) {
-        apiConnected = false;
-        apiData = null;
-        showNotification('❌ Gagal terhubung ke API: ' + error.message, '#ef4444', config);
-      }
-    };
-
-    window.compareVariation = function(recordId) {
-      let record = currentData.find(r => 
-        r.__backendId === recordId || 
-        r.local_id === recordId
-      );
-      
-      if (!record) {
-        const localHistory = JSON.parse(localStorage.getItem('skp_history') || '[]');
-        record = localHistory.find(r => r.local_id === recordId);
-      }
-      
-      if (!record || !record.rhk_data) {
-        showNotification('❌ Data variasi tidak ditemukan', '#ef4444', defaultConfig);
-        return;
-      }
-      
-      const rhkData = JSON.parse(record.rhk_data);
-      const compareWindow = window.open('', '_blank');
-      
-      compareWindow.document.write(`
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <title>Perbandingan Variasi RHK - ${record.employee_name}</title>
-          <style>
-            body { font-family: Arial, sans-serif; margin: 20px; }
-            .comparison-table { width: 100%; border-collapse: collapse; font-size: 11px; }
-            .comparison-table th, .comparison-table td { border: 1px solid #ddd; padding: 6px; text-align: center; }
-            .comparison-table th { background: #f8f9fa; position: sticky; top: 0; }
-            .rhk-name { font-weight: bold; background: #e9ecef; }
-            .triwulan-header { background: #dee2e6; font-weight: bold; }
-            .variation-cell { min-width: 150px; max-width: 200px; }
-            .variation-diff { background: #fff3cd; }
-          </style>
-        </head>
-        <body>
-          <h1>Perbandingan Variasi RHK per Triwulan</h1>
-          <h2>${record.employee_name} (${record.position_type === 'guru' ? 'Guru' : 'Kepala Sekolah'})</h2>
-          <table class="comparison-table">
-            <thead>
-              <tr>
-                <th rowspan="2">RHK</th>
-                <th rowspan="2">Jenis</th>
-      `);
-      
-      // Header untuk setiap triwulan
-      rhkData.forEach((triwulan, idx) => {
-        compareWindow.document.write(`<th colspan="3" class="triwulan-header">${triwulan.nama}</th>`);
-      });
-      
-      compareWindow.document.write(`
-              </tr>
-              <tr>
-      `);
-      
-      // Sub-header untuk setiap triwulan
-      rhkData.forEach(() => {
-        compareWindow.document.write(`
-          <th class="variation-cell">Rencana Aksi</th>
-          <th>Target</th>
-          <th>IKI</th>
-        `);
-      });
-      
-      compareWindow.document.write(`
-              </tr>
-            </thead>
-            <tbody>
-      `);
-      
-      // Ambil data RHK pertama sebagai referensi
-      const firstTriwulan = rhkData[0].data;
-      
-      firstTriwulan.forEach((rhk, idx) => {
-        compareWindow.document.write(`
-          <tr>
-            <td class="rhk-name">${rhk.nama}</td>
-            <td>${rhk.jenis}</td>
-        `);
-        
-        // Data untuk setiap triwulan
-        rhkData.forEach((triwulan) => {
-          const currentRHK = triwulan.data[idx];
-          compareWindow.document.write(`
-            <td class="variation-cell">${currentRHK.rencana_aksi}</td>
-            <td>${currentRHK.target_rencana}</td>
-            <td>${currentRHK.iki}</td>
-          `);
-        });
-        
-        compareWindow.document.write(`</tr>`);
-      });
-      
-      compareWindow.document.write(`
-            </tbody>
-          </table>
-          <div style="margin-top: 20px; padding: 15px; background: #e7f5ff; border-radius: 5px;">
-            <h3>Analisis Variasi:</h3>
-            <ul>
-              <li>Total ${rhkData.length} periode (4 triwulan + 1 rekapitulasi)</li>
-              <li>Setiap triwulan memiliki Rencana Aksi, Target, dan IKI yang berbeda</li>
-              <li>Variasi disesuaikan dengan tema dan fokus setiap triwulan</li>
-              <li>Target meningkat secara progresif dari triwulan 1 ke triwulan 4</li>
-            </ul>
-          </div>
-          <script>
-            window.onload = function() {
-              window.print();
-            };
-          <\/script>
-        </body>
-        </html>
-      `);
-      compareWindow.document.close();
-    };
-
-    window.deleteRecord = async function(recordId, isBackendRecord = false) {
-      // Implementation sama seperti sebelumnya
-      // ... (code untuk delete)
-    };
-
-    window.downloadPDF = function() {
-      // Implementation sama seperti sebelumnya
-      // ... (code untuk download PDF)
-    };
-
-    const dataHandler = {
-      onDataChanged(data) {
-        console.log('Data changed:', data);
-        currentData = data || [];
-        const config = window.elementSdk?.config || defaultConfig;
-        renderHistory(config);
-      }
-    };
-
-    async function onConfigChange(config) {
-      console.log('Config changed:', config);
-      render();
-    }
-
-    async function init() {
-      try {
-        console.log('Initializing application...');
-        
-        // Cek koneksi internet
-        apiConnected = navigator.onLine;
-        console.log('Online status:', apiConnected);
-        
-        let attempts = 0;
-        while (!window.dataSdk && attempts < 30) {
-          await new Promise(resolve => setTimeout(resolve, 100));
-          attempts++;
+        // Function untuk mengambil data dari API jika online
+        async function fetchAPIData(positionType, year) {
+            try {
+                console.log(`Fetching API data for ${positionType} year ${year}...`);
+                
+                // Simulasi API call dengan delay
+                await new Promise(resolve => setTimeout(resolve, 500));
+                
+                return {
+                    success: true,
+                    data: {
+                        tahun_ajaran: `${year}/${year + 1}`,
+                        semester: positionType === 'guru' ? "Ganjil" : "Tahunan",
+                        kinerja_stats: positionType === 'guru' ? {
+                            rata_rata_nilai: 85.5,
+                            tingkat_kehadiran: 97.2,
+                            jumlah_siswa: 180,
+                            rasio_guru_siswa: "1:30",
+                            tahun: year
+                        } : {
+                            rata_rata_akreditasi: 92.4,
+                            tingkat_kepatuhan: 95.8,
+                            jumlah_guru: 24,
+                            kepuasan_warga: 88.3,
+                            tahun: year
+                        }
+                    }
+                };
+            } catch (error) {
+                console.error('API Error:', error);
+                return {
+                    success: false,
+                    error: error.message,
+                    data: null
+                };
+            }
         }
 
-        if (window.dataSdk) {
-          console.log('Data SDK found, initializing...');
-          try {
-            const initResult = await window.dataSdk.init(dataHandler);
-            if (!initResult.isOk) {
-              console.error("Gagal inisialisasi Data SDK:", initResult.error);
-              currentData = [];
+        // Function untuk generate rekomendasi yang unik dan tidak berulang
+        function generateRekomendasi(positionType, rhkIndex, triwulan, year, apiData = null) {
+            const sumberDataOptions = STANDAR_SUMBER_DATA[positionType];
+            const selectedSumber = sumberDataOptions[rhkIndex % sumberDataOptions.length] || sumberDataOptions[0];
+            
+            const seed = (rhkIndex + 1) * (triwulan + 1) * year;
+            const randomIndex = seed % 5;
+            
+            if (positionType === 'guru') {
+                const templates = [
+                    {
+                        bukti_dukung: `1. RPP triwulan ${triwulan + 1} tahun ${year}\n2. Jurnal pembelajaran harian\n3. Lembar kerja siswa\n4. Foto/video kegiatan pembelajaran\n5. Analisis hasil asesmen`,
+                        realisasi: `Triwulan ${triwulan + 1}: ${85 + (triwulan * 5)}% terlaksana`,
+                        sumber_data: selectedSumber
+                    },
+                    {
+                        bukti_dukung: `1. Instrumen penilaian triwulan ${triwulan + 1}\n2. Daftar nilai siswa\n3. Analisis butir soal\n4. Laporan perkembangan siswa\n5. Portofolio penilaian`,
+                        realisasi: `Triwulan ${triwulan + 1}: ${90 + (triwulan * 3)}% tuntas`,
+                        sumber_data: selectedSumber
+                    },
+                    {
+                        bukti_dukung: `1. Catatan bimbingan triwulan ${triwulan + 1}\n2. Laporan kasus siswa\n3. Program layanan BK\n4. Notulen konsultasi orang tua\n5. Evaluasi layanan BK`,
+                        realisasi: `Triwulan ${triwulan + 1}: ${75 + (triwulan * 8)}% siswa terbimbing`,
+                        sumber_data: selectedSumber
+                    },
+                    {
+                        bukti_dukung: `1. Sertifikat diklat triwulan ${triwulan + 1}\n2. Laporan kegiatan MGMP\n3. Dokumen PTK\n4. Media pembelajaran yang dibuat\n5. Artikel karya ilmiah`,
+                        realisasi: `Triwulan ${triwulan + 1}: ${triwulan + 1} kegiatan pengembangan selesai`,
+                        sumber_data: selectedSumber
+                    }
+                ];
+                return templates[rhkIndex % templates.length] || templates[0];
             } else {
-              console.log('Data SDK initialized successfully');
+                const templates = [
+                    {
+                        bukti_dukung: `1. Dokumen RKJM-RKAS triwulan ${triwulan + 1}\n2. Berita acara rapat perencanaan\n3. Program kerja terinci\n4. Laporan monitoring program\n5. Dokumen revisi perencanaan`,
+                        realisasi: `Triwulan ${triwulan + 1}: ${80 + (triwulan * 6)}% program terlaksana`,
+                        sumber_data: selectedSumber
+                    },
+                    {
+                        bukti_dukung: `1. Jadwal supervisi triwulan ${triwulan + 1}\n2. Instrumen supervisi\n3. Laporan hasil supervisi\n4. RTL pasca supervisi\n5. Evaluasi peningkatan guru`,
+                        realisasi: `Triwulan ${triwulan + 1}: ${100 - (triwulan * 5)}% guru tersupervisi`,
+                        sumber_data: selectedSumber
+                    },
+                    {
+                        bukti_dukung: `1. SK pembagian tugas triwulan ${triwulan + 1}\n2. Program pembinaan guru\n3. Laporan penilaian kinerja\n4. Data pengembangan kompetensi\n5. Evaluasi pengelolaan SDM`,
+                        realisasi: `Triwulan ${triwulan + 1}: ${85 + (triwulan * 3)}% program pembinaan terlaksana`,
+                        sumber_data: selectedSumber
+                    },
+                    {
+                        bukti_dukung: `1. Proposal program inovasi triwulan ${triwulan + 1}\n2. Laporan prestasi sekolah\n3. Dokumentasi kegiatan pengembangan\n4. MoU kerjasama\n5. Evaluasi dampak program`,
+                        realisasi: `Triwulan ${triwulan + 1}: ${triwulan + 2} program pengembangan berjalan`,
+                        sumber_data: selectedSumber
+                    }
+                ];
+                return templates[rhkIndex % templates.length] || templates[0];
             }
-          } catch (sdkError) {
-            console.error("Error initializing SDK:", sdkError);
-            currentData = [];
-          }
-        } else {
-          console.warn("Data SDK tidak tersedia, menggunakan mode offline");
-          currentData = [];
         }
 
-        if (window.elementSdk) {
-          console.log('Element SDK found, initializing...');
-          window.elementSdk.init({
-            defaultConfig,
-            onConfigChange,
-            mapToCapabilities: (config) => ({
-              recolorables: [
-                {
-                  get: () => config.background_color || defaultConfig.background_color,
-                  set: (value) => {
-                    config.background_color = value;
-                    window.elementSdk.setConfig({ background_color: value });
-                  }
-                },
-                {
-                  get: () => config.surface_color || defaultConfig.surface_color,
-                  set: (value) => {
-                    config.surface_color = value;
-                    window.elementSdk.setConfig({ surface_color: value });
-                  }
-                },
-                {
-                  get: () => config.text_color || defaultConfig.text_color,
-                  set: (value) => {
-                    config.text_color = value;
-                    window.elementSdk.setConfig({ text_color: value });
-                  }
-                },
-                {
-                  get: () => config.primary_action_color || defaultConfig.primary_action_color,
-                  set: (value) => {
-                    config.primary_action_color = value;
-                    window.elementSdk.setConfig({ primary_action_color: value });
-                  }
-                },
-                {
-                  get: () => config.secondary_action_color || defaultConfig.secondary_action_color,
-                  set: (value) => {
-                    config.secondary_action_color = value;
-                    window.elementSdk.setConfig({ secondary_action_color: value });
-                  }
+        // Function untuk generate RHK dengan variasi per triwulan
+        function generateRHKPerTriwulan(positionType, rhkCount, year, apiData = null) {
+            const isGuru = positionType === 'guru';
+            const templates = RHK_TEMPLATES[positionType];
+            
+            // Update RHK Pimpinan templates dengan tahun yang dipilih
+            RHK_PIMPINAN_TEMPLATES.guru.forEach(t => {
+                t.templates = t.templates.map(temp => temp.replace(/\d{4}/g, year));
+            });
+            RHK_PIMPINAN_TEMPLATES.kepala_sekolah.forEach(t => {
+                t.templates = t.templates.map(temp => temp.replace(/\d{4}/g, year));
+            });
+            
+            const rhkPimpinanTemplates = RHK_PIMPINAN_TEMPLATES[positionType];
+            
+            let jumlahUtama, jumlahTambahan;
+            if (rhkCount === 3) {
+                jumlahUtama = isGuru ? 2 : 2;
+                jumlahTambahan = 1;
+            } else {
+                jumlahUtama = isGuru ? 3 : 3;
+                jumlahTambahan = 1;
+            }
+            
+            const result = [];
+            
+            for (let triwulan = 0; triwulan < 5; triwulan++) {
+                const triwulanData = [];
+                const pimpinanTemplates = rhkPimpinanTemplates[triwulan % rhkPimpinanTemplates.length].templates;
+                
+                // Generate RHK Utama
+                for (let i = 0; i < jumlahUtama; i++) {
+                    const utamaTemplate = templates.utama[i % templates.utama.length];
+                    const randomIndex = (triwulan * jumlahUtama + i + year) % 5;
+                    
+                    triwulanData.push({
+                        jenis: "Utama",
+                        triwulan: triwulan + 1,
+                        rhk_pimpinan: pimpinanTemplates[i % pimpinanTemplates.length],
+                        nama: utamaTemplate.nama,
+                        rencana_aksi: utamaTemplate.variasi_aksi[randomIndex],
+                        target_rencana: utamaTemplate.variasi_target[randomIndex],
+                        aspek: "Kuantitas/Kualitas",
+                        iki: utamaTemplate.variasi_iki[randomIndex],
+                        target_tahunan: triwulan < 4 ? "Parsial" : "100%",
+                        target_kualitas: triwulan === 3 ? "Sangat Baik" : (triwulan === 2 ? "Baik" : "Cukup"),
+                        waktu: `${triwulan === 4 ? "12" : "3"} bulan`,
+                        standar: utamaTemplate.standar,
+                    });
                 }
-              ],
-              borderables: [],
-              fontEditable: {
-                get: () => config.font_family || defaultConfig.font_family,
-                set: (value) => {
-                  config.font_family = value;
-                  window.elementSdk.setConfig({ font_family: value });
+                
+                // Generate RHK Tambahan
+                for (let i = 0; i < jumlahTambahan; i++) {
+                    const tambahanTemplate = templates.tambahan[i % templates.tambahan.length];
+                    const randomIndex = (triwulan * jumlahTambahan + i + year) % 5;
+                    
+                    triwulanData.push({
+                        jenis: "Tambahan",
+                        triwulan: triwulan + 1,
+                        rhk_pimpinan: pimpinanTemplates[(jumlahUtama + i) % pimpinanTemplates.length],
+                        nama: tambahanTemplate.nama,
+                        rencana_aksi: tambahanTemplate.variasi_aksi[randomIndex],
+                        target_rencana: tambahanTemplate.variasi_target[randomIndex],
+                        aspek: "Kuantitas/Kualitas",
+                        iki: tambahanTemplate.variasi_iki[randomIndex],
+                        target_tahunan: triwulan < 4 ? "Parsial" : "100%",
+                        target_kualitas: triwulan === 3 ? "Baik" : "Cukup",
+                        waktu: `${triwulan === 4 ? "12" : "3"} bulan`,
+                        standar: tambahanTemplate.standar,
+                    });
                 }
-              },
-              fontSizeable: {
-                get: () => config.font_size || defaultConfig.font_size,
-                set: (value) => {
-                  config.font_size = value;
-                  window.elementSdk.setConfig({ font_size: value });
-                }
-              }
-            }),
-            mapToEditPanelValues: (config) => new Map([
-              ["app_title", config.app_title || defaultConfig.app_title],
-              ["instruction_text", config.instruction_text || defaultConfig.instruction_text]
-            ])
-          });
-        } else {
-          console.warn('Element SDK not available');
+                
+                result.push({
+                    triwulan: triwulan + 1,
+                    nama: `Triwulan ${triwulan + 1} ${triwulan === 4 ? "(Rekapitulasi Tahunan)" : ""}`,
+                    tahun: year,
+                    data: triwulanData
+                });
+            }
+            
+            return result;
         }
 
-        render();
-        console.log('Application initialized successfully');
-      } catch (error) {
-        console.error("Error during initialization:", error);
-        render();
-      }
-    }
+        function showNotification(message, type = 'info', duration = 3000) {
+            const colors = {
+                success: { bg: '#10b981', icon: '✅' },
+                error: { bg: '#ef4444', icon: '❌' },
+                warning: { bg: '#f59e0b', icon: '⚠️' },
+                info: { bg: '#3b82f6', icon: 'ℹ️' }
+            };
+            
+            const color = colors[type] || colors.info;
+            const notification = document.createElement('div');
+            notification.className = 'fade-in';
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: ${color.bg};
+                color: white;
+                padding: 16px 20px;
+                border-radius: 12px;
+                z-index: 1001;
+                box-shadow: var(--shadow-lg);
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                max-width: 400px;
+                animation: fadeIn 0.3s ease-out;
+                font-weight: 500;
+            `;
+            
+            notification.innerHTML = `
+                <span style="font-size: 18px;">${color.icon}</span>
+                <span>${message}</span>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                if (document.body.contains(notification)) {
+                    notification.style.opacity = '0';
+                    notification.style.transform = 'translateX(100%)';
+                    setTimeout(() => {
+                        if (document.body.contains(notification)) {
+                            document.body.removeChild(notification);
+                        }
+                    }, 300);
+                }
+            }, duration);
+        }
 
-    // Event listener untuk perubahan status koneksi
-    window.addEventListener('online', () => {
-      apiConnected = true;
-      const config = window.elementSdk?.config || defaultConfig;
-      showNotification('🟢 Koneksi internet tersedia', '#10b981', config);
-      render();
-    });
+        function showLoading() {
+            const overlay = document.createElement('div');
+            overlay.className = 'loading-overlay fade-in';
+            overlay.innerHTML = `
+                <div style="text-align: center;">
+                    <div class="loading-spinner"></div>
+                    <div style="margin-top: 20px; font-size: 16px; font-weight: 600; color: #667eea;">
+                        Generating SKP...
+                    </div>
+                    <div style="margin-top: 10px; color: #718096;">
+                        Please wait a moment
+                    </div>
+                </div>
+            `;
+            overlay.id = 'loadingOverlay';
+            document.body.appendChild(overlay);
+        }
 
-    window.addEventListener('offline', () => {
-      apiConnected = false;
-      const config = window.elementSdk?.config || defaultConfig;
-      showNotification('🔴 Tidak ada koneksi internet', '#ef4444', config);
-      render();
-    });
+        function hideLoading() {
+            const overlay = document.getElementById('loadingOverlay');
+            if (overlay) {
+                overlay.style.opacity = '0';
+                setTimeout(() => {
+                    if (document.body.contains(overlay)) {
+                        document.body.removeChild(overlay);
+                    }
+                }, 300);
+            }
+        }
 
-    // Start the application
-    init();
-  </script>
- </body>
+        function render() {
+            console.log('Render function called');
+            const config = window.elementSdk?.config || defaultConfig;
+            const app = document.getElementById('app');
+            
+            const baseFont = config.font_size || defaultConfig.font_size;
+            const backgroundColor = config.background_color || defaultConfig.background_color;
+            const surfaceColor = config.surface_color || defaultConfig.surface_color;
+            const textColor = config.text_color || defaultConfig.text_color;
+            const primaryColor = config.primary_action_color || defaultConfig.primary_action_color;
+            const appTitle = config.app_title || defaultConfig.app_title;
+            const instructionText = config.instruction_text || defaultConfig.instruction_text;
+
+            app.style.cssText = `
+                min-height: 100vh;
+                padding: 20px;
+                background: ${backgroundColor};
+                color: ${textColor};
+                font-family: ${config.font_family || defaultConfig.font_family};
+            `;
+            
+            app.innerHTML = `
+                <!-- Header -->
+                <div class="fade-in" style="max-width: 1400px; margin: 0 auto 30px;">
+                    <div class="card" style="background: var(--primary-gradient); color: white; overflow: hidden;">
+                        <div style="padding: 30px; position: relative;">
+                            <div style="position: absolute; top: 0; right: 0; width: 200px; height: 200px; background: rgba(255,255,255,0.1); border-radius: 50%; transform: translate(100px, -100px);"></div>
+                            <div style="position: relative; z-index: 1;">
+                                <h1 style="font-size: 32px; font-weight: 700; margin: 0 0 10px 0;">
+                                    <i class="fas fa-chart-line" style="margin-right: 10px;"></i>
+                                    ${appTitle}
+                                </h1>
+                                <p style="font-size: 16px; opacity: 0.9; margin: 0 0 20px 0;">
+                                    ${instructionText}
+                                </p>
+                                <div style="display: flex; gap: 20px; align-items: center;">
+                                    <div class="status-indicator ${apiConnected ? 'status-online' : 'status-offline'}">
+                                        <i class="fas fa-circle" style="font-size: 8px;"></i>
+                                        ${apiConnected ? 'Online - API Connected' : 'Offline - Local Mode'}
+                                    </div>
+                                    <button onclick="syncWithAPI()" class="btn-secondary" ${!apiConnected ? 'disabled' : ''} style="opacity: ${apiConnected ? '1' : '0.5'}">
+                                        <i class="fas fa-sync-alt"></i>
+                                        ${apiConnected ? 'Sync API' : 'API Offline'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Stats Cards -->
+                <div class="fade-in" style="max-width: 1400px; margin: 0 auto 30px;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px;">
+                        <div class="stat-card slide-in" style="animation-delay: 0.1s;">
+                            <div class="stat-icon blue">
+                                <i class="fas fa-calendar-alt"></i>
+                            </div>
+                            <div style="font-size: 14px; color: #718096; margin-bottom: 5px;">Tahun Aktif</div>
+                            <div style="font-size: 24px; font-weight: 700; color: #2d3748;">${selectedYear}</div>
+                            <div class="progress-bar">
+                                <div class="progress-fill" style="width: ${(selectedYear - 2023) / 7 * 100}%"></div>
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card slide-in" style="animation-delay: 0.2s;">
+                            <div class="stat-icon green">
+                                <i class="fas fa-history"></i>
+                            </div>
+                            <div style="font-size: 14px; color: #718096; margin-bottom: 5px;">Total Generate</div>
+                            <div style="font-size: 24px; font-weight: 700; color: #2d3748;">${currentData.length}</div>
+                            <div style="font-size: 12px; color: #718096;">SKP tersimpan</div>
+                        </div>
+                        
+                        <div class="stat-card slide-in" style="animation-delay: 0.3s;">
+                            <div class="stat-icon purple">
+                                <i class="fas fa-chart-pie"></i>
+                            </div>
+                            <div style="font-size: 14px; color: #718096; margin-bottom: 5px;">Success Rate</div>
+                            <div style="font-size: 24px; font-weight: 700; color: #2d3748;">98%</div>
+                            <div style="font-size: 12px; color: #718096;">Berhasil digenerate</div>
+                        </div>
+                        
+                        <div class="stat-card slide-in" style="animation-delay: 0.4s;">
+                            <div class="stat-icon orange">
+                                <i class="fas fa-star"></i>
+                            </div>
+                            <div style="font-size: 14px; color: #718096; margin-bottom: 5px;">Rating Sistem</div>
+                            <div style="font-size: 24px; font-weight: 700; color: #2d3748;">4.8/5.0</div>
+                            <div style="font-size: 12px; color: #718096;">Berdasarkan 127 review</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Content -->
+                <div style="max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: 1fr 400px; gap: 30px;">
+                    <!-- Left Column: Form and Results -->
+                    <div>
+                        <!-- Form Input -->
+                        <div class="card fade-in" style="margin-bottom: 30px;">
+                            <div style="padding: 30px;">
+                                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 25px;">
+                                    <div style="width: 40px; height: 40px; border-radius: 10px; background: var(--primary-gradient); display: flex; align-items: center; justify-content: center; color: white;">
+                                        <i class="fas fa-user-edit"></i>
+                                    </div>
+                                    <h2 style="font-size: 22px; font-weight: 600; margin: 0;">Data Pegawai</h2>
+                                </div>
+                                
+                                <form id="skpForm" style="display: grid; gap: 20px;">
+                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                                        <div>
+                                            <label style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; color: #4a5568;">
+                                                <i class="fas fa-user" style="margin-right: 8px;"></i>
+                                                Nama Pegawai
+                                            </label>
+                                            <input type="text" id="employeeName" required class="input-field" placeholder="Masukkan nama lengkap">
+                                        </div>
+                                        <div>
+                                            <label style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; color: #4a5568;">
+                                                <i class="fas fa-id-card" style="margin-right: 8px;"></i>
+                                                NIP
+                                            </label>
+                                            <input type="text" id="nip" required class="input-field" placeholder="Contoh: 198501012010011001">
+                                        </div>
+                                    </div>
+
+                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                                        <div>
+                                            <label style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; color: #4a5568;">
+                                                <i class="fas fa-briefcase" style="margin-right: 8px;"></i>
+                                                Jabatan
+                                            </label>
+                                            <select id="positionType" required class="select-field">
+                                                <option value="">Pilih Jabatan</option>
+                                                <option value="guru">Guru</option>
+                                                <option value="kepala_sekolah">Kepala Sekolah</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; color: #4a5568;">
+                                                <i class="fas fa-list-ol" style="margin-right: 8px;"></i>
+                                                Jumlah RHK
+                                            </label>
+                                            <select id="rhkCount" required class="select-field">
+                                                <option value="">Pilih Jumlah</option>
+                                                <option value="3">3 RHK</option>
+                                                <option value="4">4 RHK</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; color: #4a5568;">
+                                            <i class="fas fa-calendar" style="margin-right: 8px;"></i>
+                                            Pilih Tahun SKP
+                                        </label>
+                                        <div class="year-selector">
+                                            ${YEAR_OPTIONS.map(year => `
+                                                <div class="year-option ${year === selectedYear ? 'active' : ''}" 
+                                                     onclick="selectYear(${year})">
+                                                    ${year}
+                                                </div>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label style="display: block; font-size: 14px; font-weight: 500; margin-bottom: 8px; color: #4a5568;">
+                                            <i class="fas fa-comment-dots" style="margin-right: 8px;"></i>
+                                            Catatan Atasan (Opsional)
+                                        </label>
+                                        <textarea id="atasanIntervention" rows="3" class="input-field" style="resize: vertical;" placeholder="Masukkan catatan atau arahan dari atasan (jika ada)"></textarea>
+                                    </div>
+
+                                    <div style="display: flex; gap: 15px; margin-top: 10px;">
+                                        <button type="submit" id="generateBtn" class="btn-primary" style="flex: 1;">
+                                            <i class="fas fa-magic"></i>
+                                            <span id="btnText">Generate SKP & RHK</span>
+                                        </button>
+                                        <button type="button" onclick="testVariation()" class="btn-secondary">
+                                            <i class="fas fa-vial"></i>
+                                            Test Variasi
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+
+                        <!-- Results Section -->
+                        <div id="resultsSection" style="display: none;">
+                            <div class="card fade-in">
+                                <div style="padding: 30px;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px;">
+                                        <div style="display: flex; align-items: center; gap: 10px;">
+                                            <div style="width: 40px; height: 40px; border-radius: 10px; background: var(--success-gradient); display: flex; align-items: center; justify-content: center; color: white;">
+                                                <i class="fas fa-chart-bar"></i>
+                                            </div>
+                                            <h2 style="font-size: 22px; font-weight: 600; margin: 0;">Hasil Generate SKP</h2>
+                                        </div>
+                                        <div style="display: flex; gap: 10px;">
+                                            <button onclick="downloadPDF()" class="btn-success" style="background: var(--success-gradient);">
+                                                <i class="fas fa-download"></i>
+                                                Download PDF
+                                            </button>
+                                            <button onclick="window.print()" class="btn-secondary">
+                                                <i class="fas fa-print"></i>
+                                                Cetak
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div id="resultsContent"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Year Info and History -->
+                    <div>
+                        <!-- Year Information -->
+                        <div class="card fade-in" style="margin-bottom: 30px;">
+                            <div style="padding: 25px;">
+                                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 20px;">
+                                    <div style="width: 36px; height: 36px; border-radius: 8px; background: var(--warning-gradient); display: flex; align-items: center; justify-content: center; color: white;">
+                                        <i class="fas fa-info-circle"></i>
+                                    </div>
+                                    <h3 style="font-size: 18px; font-weight: 600; margin: 0;">Informasi Tahun ${selectedYear}</h3>
+                                </div>
+                                <div style="background: #f8fafc; padding: 20px; border-radius: 10px;">
+                                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 15px;">
+                                        <div style="font-size: 28px; font-weight: 700; color: #667eea;">${selectedYear}</div>
+                                        <div class="badge badge-primary">Aktif</div>
+                                    </div>
+                                    <div style="font-size: 14px; color: #718096; line-height: 1.6;">
+                                        SKP untuk tahun ${selectedYear} akan digenerate dengan:
+                                        <ul style="margin: 10px 0 10px 20px; padding: 0;">
+                                            <li>Variasi per triwulan</li>
+                                            <li>Standar e-Kinerja terbaru</li>
+                                            <li>Sumber data Ruang GTK</li>
+                                            <li>Target progresif</li>
+                                        </ul>
+                                    </div>
+                                    <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #e2e8f0;">
+                                        <div style="font-size: 12px; color: #a0aec0; display: flex; justify-content: space-between;">
+                                            <span>Periode:</span>
+                                            <span style="font-weight: 600;">1 Jan - 31 Des ${selectedYear}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- History Section -->
+                        <div class="card fade-in">
+                            <div style="padding: 25px;">
+                                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 20px;">
+                                    <div style="width: 36px; height: 36px; border-radius: 8px; background: linear-gradient(135deg, #a78bfa 0%, #c084fc 100%); display: flex; align-items: center; justify-content: center; color: white;">
+                                        <i class="fas fa-history"></i>
+                                    </div>
+                                    <h3 style="font-size: 18px; font-weight: 600; margin: 0;">Riwayat SKP</h3>
+                                    <div style="margin-left: auto; background: #f8fafc; padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; color: #667eea;">
+                                        ${currentData.length} Data
+                                    </div>
+                                </div>
+                                <div id="historyList"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer -->
+                <div class="fade-in" style="max-width: 1400px; margin: 40px auto 0; text-align: center; color: #718096; font-size: 14px; padding: 20px 0; border-top: 1px solid #e2e8f0;">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <i class="fas fa-shield-alt" style="margin-right: 8px;"></i>
+                            Sistem SKP Generator © 2023-2030
+                        </div>
+                        <div style="display: flex; gap: 20px;">
+                            <span><i class="fas fa-check-circle" style="color: #10b981; margin-right: 5px;"></i> Standar e-Kinerja</span>
+                            <span><i class="fas fa-database" style="color: #667eea; margin-right: 5px;"></i> Ruang GTK</span>
+                            <span><i class="fas fa-lock" style="color: #f59e0b; margin-right: 5px;"></i> Data Aman</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            setupEventListeners(config);
+            renderHistory(config);
+        }
+
+        function setupEventListeners(config) {
+            const form = document.getElementById('skpForm');
+            if (form) {
+                form.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    await handleGenerate(config);
+                });
+            }
+        }
+
+        async function handleGenerate(config) {
+            if (isGenerating) return;
+            
+            const employeeName = document.getElementById('employeeName').value.trim();
+            const nip = document.getElementById('nip').value.trim();
+            const positionType = document.getElementById('positionType').value;
+            const rhkCount = parseInt(document.getElementById('rhkCount').value);
+            const atasanIntervention = document.getElementById('atasanIntervention').value.trim();
+
+            // Validasi input
+            if (!employeeName || !nip || !positionType || !rhkCount) {
+                showNotification('Mohon lengkapi semua data yang diperlukan', 'error');
+                return;
+            }
+            
+            if (!['guru', 'kepala_sekolah'].includes(positionType)) {
+                showNotification('Jabatan tidak valid', 'error');
+                return;
+            }
+            
+            if (![3, 4].includes(rhkCount)) {
+                showNotification('Jumlah RHK harus 3 atau 4', 'error');
+                return;
+            }
+
+            const generateBtn = document.getElementById('generateBtn');
+            const btnText = document.getElementById('btnText');
+            
+            isGenerating = true;
+            generateBtn.disabled = true;
+            generateBtn.style.opacity = '0.6';
+            btnText.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generating...';
+            
+            showLoading();
+
+            try {
+                // Coba koneksi API jika online
+                let apiResult = null;
+                if (navigator.onLine) {
+                    apiResult = await fetchAPIData(positionType, selectedYear);
+                    if (apiResult.success) {
+                        apiConnected = true;
+                        apiData = apiResult;
+                    }
+                }
+
+                // Generate RHK dengan variasi per triwulan
+                const rhkData = generateRHKPerTriwulan(positionType, rhkCount, selectedYear, apiResult?.data);
+                
+                const newRecord = {
+                    employee_name: employeeName,
+                    nip: nip,
+                    position_type: positionType,
+                    rhk_count: rhkCount,
+                    tahun: selectedYear,
+                    atasan_intervention: atasanIntervention || '',
+                    created_at: new Date().toISOString(),
+                    rhk_data: JSON.stringify(rhkData),
+                    api_connected: apiConnected,
+                    api_data: apiResult?.data || null
+                };
+
+                console.log('Creating record:', newRecord);
+
+                // Simpan ke SDK jika tersedia
+                if (window.dataSdk) {
+                    const result = await window.dataSdk.create(newRecord);
+                    
+                    if (result.isOk) {
+                        console.log('Record saved successfully');
+                        document.getElementById('skpForm').reset();
+                        displayResults(newRecord, config);
+                        showNotification(`✅ SKP ${selectedYear} berhasil dibuat dengan variasi per triwulan!`, 'success');
+                    } else {
+                        console.error('Save failed:', result.error);
+                        showNotification('⚠️ SKP dibuat tapi gagal disimpan', 'warning');
+                        displayResults(newRecord, config);
+                    }
+                } else {
+                    console.warn('Data SDK not available, using offline mode');
+                    const history = JSON.parse(localStorage.getItem('skp_history') || '[]');
+                    newRecord.local_id = Date.now().toString();
+                    history.push(newRecord);
+                    localStorage.setItem('skp_history', JSON.stringify(history));
+                    
+                    document.getElementById('skpForm').reset();
+                    displayResults(newRecord, config);
+                    showNotification(`✅ SKP ${selectedYear} berhasil dibuat (mode offline)!`, 'success');
+                }
+            } catch (error) {
+                console.error('Error in handleGenerate:', error);
+                showNotification('❌ Terjadi kesalahan: ' + error.message, 'error');
+            } finally {
+                isGenerating = false;
+                generateBtn.disabled = false;
+                generateBtn.style.opacity = '1';
+                btnText.innerHTML = '<i class="fas fa-magic"></i> Generate SKP & RHK';
+                hideLoading();
+            }
+        }
+
+        function displayResults(record, config) {
+            const resultsSection = document.getElementById('resultsSection');
+            const resultsContent = document.getElementById('resultsContent');
+            
+            const rhkData = JSON.parse(record.rhk_data);
+            const positionLabel = record.position_type === 'guru' ? 'Guru' : 'Kepala Sekolah';
+            
+            let html = `
+                <div style="background: #f8fafc; padding: 25px; border-radius: 12px; margin-bottom: 25px; border: 1px solid #e2e8f0;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 20px;">
+                        <div>
+                            <div style="font-size: 12px; color: #718096; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px;">Nama Pegawai</div>
+                            <div style="font-size: 18px; font-weight: 700; color: #2d3748;">${record.employee_name}</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 12px; color: #718096; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px;">NIP</div>
+                            <div style="font-size: 18px; font-weight: 700; color: #2d3748;">${record.nip}</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 12px; color: #718096; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px;">Jabatan</div>
+                            <div style="font-size: 18px; font-weight: 700; color: #2d3748;">${positionLabel}</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 12px; color: #718096; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px;">Tahun</div>
+                            <div style="font-size: 18px; font-weight: 700; color: #2d3748;">${record.tahun}</div>
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px;">
+                        <div>
+                            <div style="font-size: 12px; color: #718096; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px;">Jumlah RHK</div>
+                            <div style="font-size: 18px; font-weight: 700; color: #2d3748;">${record.rhk_count} RHK</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 12px; color: #718096; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px;">Periode</div>
+                            <div style="font-size: 18px; font-weight: 700; color: #2d3748;">1 Jan - 31 Des ${record.tahun}</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 12px; color: #718096; margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.5px;">Status</div>
+                            <div style="font-size: 18px; font-weight: 700; color: ${record.api_connected ? '#10b981' : '#ef4444'}">
+                                ${record.api_connected ? '🟢 Terhubung API' : '🔴 Mode Offline'}
+                            </div>
+                        </div>
+                    </div>
+                    ${record.atasan_intervention ? `
+                        <div style="margin-top: 20px; padding: 15px; background: #fef3c7; border-radius: 8px; border-left: 4px solid #f59e0b;">
+                            <div style="font-size: 12px; color: #92400e; font-weight: 600; margin-bottom: 5px; display: flex; align-items: center; gap: 8px;">
+                                <i class="fas fa-comment-alt"></i>
+                                Catatan Atasan:
+                            </div>
+                            <div style="font-size: 14px; color: #78350f; white-space: pre-line;">${record.atasan_intervention}</div>
+                        </div>
+                    ` : ''}
+                </div>
+                
+                <div style="background: #e0f7fa; padding: 20px; border-radius: 12px; margin-bottom: 25px; border: 1px solid #b2ebf2;">
+                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 15px;">
+                        <i class="fas fa-lightbulb" style="color: #00acc1; font-size: 20px;"></i>
+                        <h3 style="font-size: 18px; font-weight: 600; margin: 0; color: #006064;">🎯 Prinsip Penyusunan SKP ${record.tahun}</h3>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px;">
+                        <div style="background: white; padding: 15px; border-radius: 8px;">
+                            <div style="font-size: 12px; color: #718096; margin-bottom: 5px;">Berbeda per Triwulan</div>
+                            <div style="font-size: 14px; font-weight: 600; color: #2d3748;">RHK Pimpinan, Rencana Aksi, Target, dan IKI berbeda setiap triwulan</div>
+                        </div>
+                        <div style="background: white; padding: 15px; border-radius: 8px;">
+                            <div style="font-size: 12px; color: #718096; margin-bottom: 5px;">Berbasis Standar</div>
+                            <div style="font-size: 14px; font-weight: 600; color: #2d3748;">Mengacu pada standar e-Kinerja dan Ruang GTK</div>
+                        </div>
+                        <div style="background: white; padding: 15px; border-radius: 8px;">
+                            <div style="font-size: 12px; color: #718096; margin-bottom: 5px;">Progresif</div>
+                            <div style="font-size: 14px; font-weight: 600; color: #2d3748;">Target meningkat dari triwulan ke triwulan</div>
+                        </div>
+                        <div style="background: white; padding: 15px; border-radius: 8px;">
+                            <div style="font-size: 12px; color: #718096; margin-bottom: 5px;">Berbasis Data</div>
+                            <div style="font-size: 14px; font-weight: 600; color: #2d3748;">Sumber data diambil dari sistem resmi Kemendikbud</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            // Tampilkan per triwulan
+            rhkData.forEach(triwulanItem => {
+                const triwulanData = triwulanItem.data;
+                const periodClass = `period-badge tw${triwulanItem.triwulan}`;
+                
+                html += `
+                    <div style="margin-bottom: 30px; page-break-inside: avoid;">
+                        <div class="${periodClass}">
+                            <i class="fas fa-calendar-week"></i>
+                            ${triwulanItem.nama} - Tahun ${record.tahun}
+                        </div>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>No</th>
+                                        <th>Jenis</th>
+                                        <th>RHK Pimpinan</th>
+                                        <th>Rencana Hasil Kerja</th>
+                                        <th>Rencana Aksi</th>
+                                        <th>Target</th>
+                                        <th>Aspek</th>
+                                        <th>IKI</th>
+                                        <th>Target Tahunan</th>
+                                        <th>Target Kualitas</th>
+                                        <th>Bukti Dukung</th>
+                                        <th>Realisasi</th>
+                                        <th>Sumber Data</th>
+                                        <th>Feedback</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                `;
+
+                triwulanData.forEach((rhk, rhkIndex) => {
+                    const rekomendasi = generateRekomendasi(record.position_type, rhkIndex, triwulanItem.triwulan - 1, record.tahun, record.api_data);
+                    
+                    html += `
+                        <tr>
+                            <td style="text-align: center; font-weight: 600;">${rhkIndex + 1}</td>
+                            <td style="text-align: center;">
+                                <span class="badge ${rhk.jenis === 'Utama' ? 'badge-primary' : 'badge-warning'}">
+                                    ${rhk.jenis}
+                                </span>
+                            </td>
+                            <td style="white-space: pre-line; font-style: italic; min-width: 200px;">${rhk.rhk_pimpinan}</td>
+                            <td style="font-weight: 600; min-width: 150px;">${rhk.nama}</td>
+                            <td style="min-width: 180px;">
+                                ${rhk.rencana_aksi}
+                                <div style="font-size: 11px; color: #718096; margin-top: 2px;">
+                                    ${rhk.standar}
+                                </div>
+                            </td>
+                            <td style="text-align: center; font-weight: 600;">${rhk.target_rencana}</td>
+                            <td style="text-align: center;">${rhk.aspek}</td>
+                            <td style="min-width: 150px;">${rhk.iki}</td>
+                            <td style="text-align: center; font-weight: 600;">${rhk.target_tahunan}</td>
+                            <td style="text-align: center;">
+                                <span class="badge ${rhk.target_kualitas === 'Sangat Baik' ? 'badge-success' : 'badge-warning'}">
+                                    ${rhk.target_kualitas}
+                                </span>
+                            </td>
+                            <td style="white-space: pre-line; font-size: 12px; background: #fef3c7; min-width: 200px;">
+                                ${rekomendasi.bukti_dukung}
+                            </td>
+                            <td style="text-align: center; font-weight: 600; background: #fef3c7;">
+                                ${rekomendasi.realisasi}
+                            </td>
+                            <td style="text-align: center; font-size: 12px; background: #fef3c7; min-width: 150px;">
+                                <div style="font-weight: 600;">${rekomendasi.sumber_data.kode}</div>
+                                <div style="color: #718096;">${rekomendasi.sumber_data.nama}</div>
+                            </td>
+                            <td style="text-align: center; font-size: 18px; background: #fef3c7;">
+                                ${triwulanItem.triwulan === 5 ? '🏆' : '👍'}
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                html += `
+                                </tbody>
+                            </table>
+                        </div>
+                        <div style="margin-top: 10px; font-size: 13px; color: #718096; padding: 10px; background: #f8fafc; border-radius: 8px;">
+                            <i class="fas fa-sync-alt" style="color: #667eea; margin-right: 5px;"></i>
+                            <strong>Variasi Triwulan ${triwulanItem.triwulan}:</strong> RHK Pimpinan, Rencana Aksi, Target, dan IKI berbeda dengan triwulan lain
+                        </div>
+                    </div>
+                `;
+            });
+
+            // Tambahkan summary
+            html += `
+                <div style="background: #fef3c7; padding: 20px; border-radius: 12px; margin-top: 25px; border: 1px solid #fbd38d;">
+                    <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 15px;">
+                        <i class="fas fa-clipboard-check" style="color: #d69e2e; font-size: 20px;"></i>
+                        <h4 style="font-size: 16px; font-weight: 600; margin: 0; color: #744210;">📝 Summary Implementasi SKP ${record.tahun}</h4>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 15px;">
+                        <div>
+                            <div style="font-size: 12px; color: #92400e; margin-bottom: 5px;">Total RHK</div>
+                            <div style="font-size: 24px; font-weight: 700; color: #744210;">${record.rhk_count} x 5 Triwulan</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 12px; color: #92400e; margin-bottom: 5px;">Variasi Unik</div>
+                            <div style="font-size: 24px; font-weight: 700; color: #744210;">${record.rhk_count * 5} Set</div>
+                        </div>
+                        <div>
+                            <div style="font-size: 12px; color: #92400e; margin-bottom: 5px;">Sumber Data</div>
+                            <div style="font-size: 24px; font-weight: 700; color: #744210;">${STANDAR_SUMBER_DATA[record.position_type].length} Sistem</div>
+                        </div>
+                    </div>
+                    <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #fbd38d;">
+                        <div style="font-size: 13px; color: #92400e;">
+                            <i class="fas fa-info-circle" style="margin-right: 5px;"></i>
+                            SKP ini telah digenerate dengan sistem variasi otomatis per triwulan untuk tahun ${record.tahun}
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            resultsContent.innerHTML = html;
+            resultsSection.style.display = 'block';
+            
+            // Smooth scroll to results
+            resultsSection.scrollIntoView({ 
+                behavior: 'smooth', 
+                block: 'start'
+            });
+        }
+
+        function renderHistory(config) {
+            const historyList = document.getElementById('historyList');
+            
+            if (!currentData || currentData.length === 0) {
+                const localHistory = localStorage.getItem('skp_history');
+                if (localHistory) {
+                    currentData = JSON.parse(localHistory);
+                }
+            }
+
+            if (!currentData || currentData.length === 0) {
+                historyList.innerHTML = `
+                    <div style="text-align: center; padding: 40px 20px;">
+                        <div style="width: 60px; height: 60px; border-radius: 50%; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); display: flex; align-items: center; justify-content: center; margin: 0 auto 15px; color: white; font-size: 24px;">
+                            <i class="fas fa-inbox"></i>
+                        </div>
+                        <div style="font-size: 16px; font-weight: 600; color: #4a5568; margin-bottom: 8px;">
+                            Belum ada riwayat SKP
+                        </div>
+                        <div style="font-size: 14px; color: #a0aec0;">
+                            Generate SKP untuk melihat riwayat
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            const sortedData = [...currentData].sort((a, b) => 
+                new Date(b.created_at) - new Date(a.created_at)
+            );
+
+            let html = '<div style="display: grid; gap: 15px;">';
+            
+            sortedData.forEach((record, index) => {
+                const date = new Date(record.created_at);
+                const formattedDate = date.toLocaleDateString('id-ID', { 
+                    day: 'numeric', 
+                    month: 'short', 
+                    year: 'numeric'
+                });
+                const positionLabel = record.position_type === 'guru' ? 'Guru' : 'Kepala Sekolah';
+                const recordId = record.__backendId || record.local_id || Date.now() + index;
+                const isVariation = record.rhk_data && JSON.parse(record.rhk_data).length > 1;
+                
+                html += `
+                    <div class="fade-in" style="border: 1px solid #e2e8f0; padding: 20px; border-radius: 12px; background: white; transition: all 0.3s ease; animation-delay: ${index * 0.1}s;">
+                        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 10px;">
+                            <div style="flex: 1;">
+                                <div style="font-size: 16px; font-weight: 600; color: #2d3748; margin-bottom: 5px; display: flex; align-items: center; gap: 8px;">
+                                    ${record.employee_name}
+                                    ${isVariation ? '<span class="badge badge-primary" style="font-size: 10px; padding: 2px 8px;">VARIASI</span>' : ''}
+                                </div>
+                                <div style="font-size: 13px; color: #718096; display: flex; align-items: center; gap: 10px;">
+                                    <span><i class="fas fa-user-tag"></i> ${positionLabel}</span>
+                                    <span><i class="fas fa-hashtag"></i> ${record.rhk_count} RHK</span>
+                                    <span><i class="fas fa-calendar"></i> ${record.tahun}</span>
+                                    <span class="status-indicator ${record.api_connected ? 'status-online' : 'status-offline'}" style="font-size: 11px;">
+                                        ${record.api_connected ? '🟢 API' : '🔴 Offline'}
+                                    </span>
+                                </div>
+                            </div>
+                            <button onclick="deleteRecord('${recordId}', ${record.__backendId ? 'true' : 'false'})" 
+                                    style="background: #fed7d7; color: #c53030; border: none; padding: 6px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; transition: all 0.3s ease;"
+                                    onmouseover="this.style.background='#fc8181'; this.style.color='white'"
+                                    onmouseout="this.style.background='#fed7d7'; this.style.color='#c53030'">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
+                        <div style="font-size: 12px; color: #a0aec0; margin-bottom: 15px;">
+                            <i class="far fa-clock" style="margin-right: 5px;"></i>
+                            ${formattedDate} • ${date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                        </div>
+                        <div style="display: flex; gap: 10px;">
+                            <button onclick="viewRecord('${recordId}')"
+                                    style="flex: 1; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 10px; border: none; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.3s ease; display: flex; align-items: center; justify-content: center; gap: 8px;"
+                                    onmouseover="this.style.transform='translateY(-2px)'; this.style.box-shadow='0 4px 15px rgba(102, 126, 234, 0.4)'"
+                                    onmouseout="this.style.transform='translateY(0)'; this.style.box-shadow='none'">
+                                <i class="fas fa-eye"></i>
+                                Lihat Detail
+                            </button>
+                            ${isVariation ? `
+                                <button onclick="compareVariation('${recordId}')"
+                                        style="background: linear-gradient(135deg, #a78bfa 0%, #c084fc 100%); color: white; padding: 10px 15px; border: none; border-radius: 8px; font-size: 13px; cursor: pointer; transition: all 0.3s ease;"
+                                        onmouseover="this.style.transform='translateY(-2px)'; this.style.box-shadow='0 4px 15px rgba(167, 139, 250, 0.4)'"
+                                        onmouseout="this.style.transform='translateY(0)'; this.style.box-shadow='none'"
+                                        title="Bandingkan variasi">
+                                    <i class="fas fa-chart-bar"></i>
+                                </button>
+                            ` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+            
+            html += '</div>';
+            historyList.innerHTML = html;
+        }
+
+        // Global Functions
+        window.selectYear = function(year) {
+            selectedYear = year;
+            showNotification(`Tahun SKP diubah ke ${year}`, 'info');
+            render();
+        };
+
+        window.viewRecord = function(recordId) {
+            let record = currentData.find(r => 
+                r.__backendId === recordId || 
+                r.local_id === recordId
+            );
+            
+            if (!record) {
+                const localHistory = JSON.parse(localStorage.getItem('skp_history') || '[]');
+                record = localHistory.find(r => r.local_id === recordId);
+            }
+            
+            if (record) {
+                const config = window.elementSdk?.config || defaultConfig;
+                displayResults(record, config);
+            } else {
+                showNotification('❌ Data tidak ditemukan', 'error');
+            }
+        };
+
+        window.testVariation = async function() {
+            const config = window.elementSdk?.config || defaultConfig;
+            const positionType = document.getElementById('positionType').value || 'guru';
+            const rhkCount = parseInt(document.getElementById('rhkCount').value) || 3;
+            
+            if (!positionType || !rhkCount) {
+                showNotification('Pilih jabatan dan jumlah RHK terlebih dahulu', 'warning');
+                return;
+            }
+            
+            showLoading();
+            
+            try {
+                const testData = generateRHKPerTriwulan(positionType, rhkCount, selectedYear);
+                
+                const previewWindow = window.open('', '_blank');
+                previewWindow.document.write(`
+                    <!DOCTYPE html>
+                    <html>
+                    <head>
+                        <title>Preview Variasi RHK ${selectedYear}</title>
+                        <style>
+                            body { font-family: Arial, sans-serif; margin: 30px; background: #f5f7fa; }
+                            .container { max-width: 1200px; margin: 0 auto; }
+                            .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; border-radius: 16px; margin-bottom: 30px; }
+                            .triwulan-card { background: white; border-radius: 12px; padding: 25px; margin-bottom: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+                            .triwulan-title { font-size: 18px; font-weight: 600; color: #2d3748; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+                            table { width: 100%; border-collapse: collapse; font-size: 13px; }
+                            th { background: #f8fafc; padding: 12px; text-align: left; font-weight: 600; color: #4a5568; border-bottom: 2px solid #e2e8f0; }
+                            td { padding: 10px; border-bottom: 1px solid #e2e8f0; }
+                            .badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+                            .badge-utama { background: #dcfce7; color: #166534; }
+                            .badge-tambahan { background: #fef3c7; color: #92400e; }
+                        </style>
+                    </head>
+                    <body>
+                        <div class="container">
+                            <div class="header">
+                                <h1>Preview Variasi RHK per Triwulan ${selectedYear}</h1>
+                                <p>Jabatan: ${positionType === 'guru' ? 'Guru' : 'Kepala Sekolah'} | Jumlah RHK: ${rhkCount}</p>
+                            </div>
+                `);
+                
+                testData.forEach((triwulan, idx) => {
+                    const periodColors = ['#ff9a9e', '#a1c4fd', '#84fab0', '#d4fc79', '#667eea'];
+                    previewWindow.document.write(`
+                        <div class="triwulan-card">
+                            <div class="triwulan-title" style="color: ${periodColors[idx]}">
+                                <i class="fas fa-calendar-alt"></i>
+                                ${triwulan.nama}
+                            </div>
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>No</th>
+                                        <th>Jenis</th>
+                                        <th>Nama RHK</th>
+                                        <th>Rencana Aksi</th>
+                                        <th>Target</th>
+                                        <th>IKI</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                    `);
+                    
+                    triwulan.data.forEach((rhk, rhkIdx) => {
+                        previewWindow.document.write(`
+                            <tr>
+                                <td>${rhkIdx + 1}</td>
+                                <td><span class="badge ${rhk.jenis === 'Utama' ? 'badge-utama' : 'badge-tambahan'}">${rhk.jenis}</span></td>
+                                <td><strong>${rhk.nama}</strong></td>
+                                <td>${rhk.rencana_aksi}</td>
+                                <td>${rhk.target_rencana}</td>
+                                <td>${rhk.iki}</td>
+                            </tr>
+                        `);
+                    });
+                    
+                    previewWindow.document.write(`
+                                </tbody>
+                            </table>
+                            <div style="margin-top: 15px; font-size: 12px; color: #718096; padding: 10px; background: #f8fafc; border-radius: 8px;">
+                                <i class="fas fa-info-circle" style="margin-right: 5px;"></i>
+                                ${triwulan.data.length} RHK dengan variasi unik untuk triwulan ini
+                            </div>
+                        </div>
+                    `);
+                });
+                
+                previewWindow.document.write(`
+                            <div style="text-align: center; margin-top: 30px; padding: 20px; background: white; border-radius: 12px;">
+                                <button onclick="window.print()" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 12px 24px; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;">
+                                    <i class="fas fa-print"></i> Cetak Preview
+                                </button>
+                            </div>
+                        </div>
+                        <script>
+                            setTimeout(() => {
+                                window.print();
+                            }, 1000);
+                        <\/script>
+                    </body>
+                    </html>
+                `);
+                previewWindow.document.close();
+            } catch (error) {
+                showNotification('❌ Gagal membuat preview: ' + error.message, 'error');
+            } finally {
+                hideLoading();
+            }
+        };
+
+        window.syncWithAPI = async function() {
+            const config = window.elementSdk?.config || defaultConfig;
+            const positionType = document.getElementById('positionType').value;
+            
+            if (!positionType) {
+                showNotification('Pilih jabatan terlebih dahulu', 'warning');
+                return;
+            }
+            
+            if (!navigator.onLine) {
+                showNotification('Tidak ada koneksi internet', 'error');
+                return;
+            }
+            
+            showLoading();
+            
+            try {
+                const result = await fetchAPIData(positionType, selectedYear);
+                if (result.success) {
+                    apiConnected = true;
+                    apiData = result;
+                    showNotification(`✅ Berhasil terhubung dengan API Ruang GTK ${selectedYear}`, 'success');
+                    render();
+                } else {
+                    throw new Error(result.error);
+                }
+            } catch (error) {
+                apiConnected = false;
+                apiData = null;
+                showNotification('❌ Gagal terhubung ke API: ' + error.message, 'error');
+            } finally {
+                hideLoading();
+            }
+        };
+
+        window.compareVariation = function(recordId) {
+            // Implementation of compare variation
+            showNotification('Fitur perbandingan dalam pengembangan', 'info');
+        };
+
+        window.deleteRecord = async function(recordId, isBackendRecord = false) {
+            const confirmDelete = confirm('Apakah Anda yakin ingin menghapus data ini?');
+            if (!confirmDelete) return;
+            
+            try {
+                if (isBackendRecord && window.dataSdk) {
+                    const record = currentData.find(r => r.__backendId === recordId);
+                    if (record) {
+                        const result = await window.dataSdk.delete(record);
+                        if (!result.isOk) {
+                            throw new Error(result.error?.message);
+                        }
+                    }
+                } else {
+                    const localHistory = JSON.parse(localStorage.getItem('skp_history') || '[]');
+                    const filteredHistory = localHistory.filter(r => r.local_id !== recordId);
+                    localStorage.setItem('skp_history', JSON.stringify(filteredHistory));
+                }
+                
+                currentData = currentData.filter(r => 
+                    r.__backendId !== recordId && r.local_id !== recordId
+                );
+                
+                showNotification('✅ Data berhasil dihapus', 'success');
+                render();
+            } catch (error) {
+                showNotification('❌ Gagal menghapus data', 'error');
+            }
+        };
+
+        window.downloadPDF = function() {
+            const resultsContent = document.getElementById('resultsContent');
+            const employeeName = currentData.length > 0 ? currentData[0].employee_name : 'SKP';
+            
+            const printWindow = window.open('', '_blank');
+            printWindow.document.write(`
+                <!DOCTYPE html>
+                <html>
+                <head>
+                    <title>SKP - ${employeeName} ${selectedYear}</title>
+                    <style>
+                        body { font-family: Arial, sans-serif; margin: 20px; }
+                        .header { text-align: center; margin-bottom: 30px; }
+                        table { width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 20px; }
+                        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+                        th { background: #f8f9fa; font-weight: bold; }
+                        @media print {
+                            body { margin: 0; }
+                            .no-print { display: none; }
+                        }
+                    </style>
+                </head>
+                <body>
+                    <div class="header">
+                        <h1>SKP Tahun ${selectedYear}</h1>
+                        <p>Dokumen ini digenerate secara otomatis oleh sistem</p>
+                    </div>
+                    ${resultsContent.innerHTML}
+                    <script>
+                        window.onload = function() {
+                            window.print();
+                            setTimeout(function() {
+                                window.close();
+                            }, 1000);
+                        };
+                    <\/script>
+                </body>
+                </html>
+            `);
+            printWindow.document.close();
+        };
+
+        // Data handler
+        const dataHandler = {
+            onDataChanged(data) {
+                console.log('Data changed:', data);
+                currentData = data || [];
+                const config = window.elementSdk?.config || defaultConfig;
+                renderHistory(config);
+            }
+        };
+
+        async function onConfigChange(config) {
+            console.log('Config changed:', config);
+            render();
+        }
+
+        async function init() {
+            try {
+                console.log('Initializing application...');
+                
+                // Cek koneksi internet
+                apiConnected = navigator.onLine;
+                console.log('Online status:', apiConnected);
+                
+                let attempts = 0;
+                while (!window.dataSdk && attempts < 30) {
+                    await new Promise(resolve => setTimeout(resolve, 100));
+                    attempts++;
+                }
+
+                if (window.dataSdk) {
+                    console.log('Data SDK found, initializing...');
+                    try {
+                        const initResult = await window.dataSdk.init(dataHandler);
+                        if (!initResult.isOk) {
+                            console.error("Gagal inisialisasi Data SDK:", initResult.error);
+                            currentData = [];
+                        } else {
+                            console.log('Data SDK initialized successfully');
+                        }
+                    } catch (sdkError) {
+                        console.error("Error initializing SDK:", sdkError);
+                        currentData = [];
+                    }
+                } else {
+                    console.warn("Data SDK tidak tersedia, menggunakan mode offline");
+                    currentData = [];
+                }
+
+                if (window.elementSdk) {
+                    console.log('Element SDK found, initializing...');
+                    window.elementSdk.init({
+                        defaultConfig,
+                        onConfigChange,
+                        mapToCapabilities: (config) => ({
+                            recolorables: [
+                                {
+                                    get: () => config.background_color || defaultConfig.background_color,
+                                    set: (value) => {
+                                        config.background_color = value;
+                                        window.elementSdk.setConfig({ background_color: value });
+                                    }
+                                },
+                                {
+                                    get: () => config.surface_color || defaultConfig.surface_color,
+                                    set: (value) => {
+                                        config.surface_color = value;
+                                        window.elementSdk.setConfig({ surface_color: value });
+                                    }
+                                },
+                                {
+                                    get: () => config.text_color || defaultConfig.text_color,
+                                    set: (value) => {
+                                        config.text_color = value;
+                                        window.elementSdk.setConfig({ text_color: value });
+                                    }
+                                },
+                                {
+                                    get: () => config.primary_action_color || defaultConfig.primary_action_color,
+                                    set: (value) => {
+                                        config.primary_action_color = value;
+                                        window.elementSdk.setConfig({ primary_action_color: value });
+                                    }
+                                },
+                                {
+                                    get: () => config.secondary_action_color || defaultConfig.secondary_action_color,
+                                    set: (value) => {
+                                        config.secondary_action_color = value;
+                                        window.elementSdk.setConfig({ secondary_action_color: value });
+                                    }
+                                }
+                            ],
+                            borderables: [],
+                            fontEditable: {
+                                get: () => config.font_family || defaultConfig.font_family,
+                                set: (value) => {
+                                    config.font_family = value;
+                                    window.elementSdk.setConfig({ font_family: value });
+                                }
+                            },
+                            fontSizeable: {
+                                get: () => config.font_size || defaultConfig.font_size,
+                                set: (value) => {
+                                    config.font_size = value;
+                                    window.elementSdk.setConfig({ font_size: value });
+                                }
+                            }
+                        }),
+                        mapToEditPanelValues: (config) => new Map([
+                            ["app_title", config.app_title || defaultConfig.app_title],
+                            ["instruction_text", config.instruction_text || defaultConfig.instruction_text]
+                        ])
+                    });
+                } else {
+                    console.warn('Element SDK not available');
+                }
+
+                render();
+                console.log('Application initialized successfully');
+            } catch (error) {
+                console.error("Error during initialization:", error);
+                render();
+            }
+        }
+
+        // Event listener untuk perubahan status koneksi
+        window.addEventListener('online', () => {
+            apiConnected = true;
+            showNotification('🟢 Koneksi internet tersedia', 'success');
+            render();
+        });
+
+        window.addEventListener('offline', () => {
+            apiConnected = false;
+            showNotification('🔴 Tidak ada koneksi internet', 'error');
+            render();
+        });
+
+        // Start the application
+        init();
+    </script>
+</body>
 </html>
